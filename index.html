@@ -1,0 +1,350 @@
+<!DOCTYPE html>
+<html lang="ar" dir="rtl">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>حضور العملي بالباركود</title>
+<meta name="description" content="تطبيق لتسجيل حضور طلاب العملي من الموبايل بمسح باركود الهوية أو إدخال رقم الملف. يعرض قائمة الكروب مع عداد الحاضرين، ويصدر ملف إكسل بنفس قالب ملف حضور المحاضرة للرفع على الموقع، ويحدّث سجل الكروبات. واجهة عربية بسيطة تشبه سجل الحضور الورقي.">
+<link rel="manifest" href="manifest.json">
+<meta name="theme-color" content="#2e6f8e">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<link rel="apple-touch-icon" href="icon-192.png">
+<style>
+:root{color-scheme:light dark;--bg:light-dark(#fff,#10191e);--ink:light-dark(#121212,#eef2f4);--mut:light-dark(#5b646a,#9fb0b9);--line:light-dark(#d8e0e4,#2a3a43);--pan:light-dark(#e3ecf0,#17252d);--sl:#2e6f8e;--red:#e3120b;--ok:light-dark(#1f6b45,#5fd39a);--warn:light-dark(#8a5a00,#f2c14e)}
+:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.55 system-ui,"Segoe UI",Tahoma,"Geeza Pro",sans-serif;overflow-x:clip}
+header{background:var(--sl);color:#fff;padding:14px 16px 18px}
+header .w{max-width:960px;margin:auto}
+h1{font-size:32px;line-height:1.05;margin:4px 0 12px;font-weight:700}
+.tab{display:inline-block;background:var(--red);color:#fff;font-weight:700;padding:2px 10px;font-size:14px}
+.row{display:flex;flex-wrap:wrap;gap:10px;align-items:end}
+label{font-size:14px;display:grid;gap:4px}
+header label{color:#e6f0f5}
+input,select,button{font:inherit;font-size:16px;min-height:44px;border-radius:8px}
+input,select{border:1px solid var(--line);background:var(--bg);color:var(--ink);padding:8px 10px}
+button{border:0;padding:8px 16px;cursor:pointer;font-weight:600;background:var(--pan);color:var(--ink)}
+button.p{background:var(--sl);color:#fff}button.r{background:var(--red);color:#fff}
+button:focus-visible,input:focus-visible,select:focus-visible{outline:3px solid #f2c14e;outline-offset:2px}
+main{max-width:960px;margin:auto;padding:16px}
+.scan{background:var(--pan);border-radius:12px;padding:16px;display:grid;gap:12px}
+.big{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,200px),1fr));gap:10px}
+.big button,.big label.btn{min-height:64px;font-size:18px;display:flex;align-items:center;justify-content:center;border-radius:10px;cursor:pointer;font-weight:700}
+label.btn{background:var(--sl);color:#fff}label.btn.alt{background:var(--pan);color:var(--ink);border:1px solid var(--line)}
+#qr{display:none}@media print{body>*:not(#qr){display:none!important}#qr{display:grid!important}}
+#qr{grid-template-columns:repeat(3,1fr);gap:0;background:#fff;color:#000}#qr div{border:1px dashed #999;padding:8px;text-align:center;break-inside:avoid;font-size:13px}#qr svg{width:120px;height:120px;display:block;margin:auto}#qr b{display:block;font-size:14px}
+.on-scr #qr{display:grid}
+#q{width:100%;font-size:18px}
+#sug{display:grid;gap:6px}
+#sug button{text-align:start;background:var(--bg);border:1px solid var(--line);font-weight:400}
+#fb{border-radius:10px;padding:14px;font-size:18px;display:none}
+#fb.ok{display:block;background:light-dark(#dff3e8,#123426);color:var(--ok)}
+#fb.dup{display:block;background:light-dark(#fff2d6,#3a2f10);color:var(--warn)}
+#fb.bad{display:block;background:light-dark(#fde3e2,#3a1514);color:var(--red)}
+#fb b{display:block;font-size:22px;color:var(--ink)}
+video{width:100%;max-height:50vh;background:#000;border-radius:10px;display:none}
+.stat{display:flex;gap:24px;align-items:baseline;margin:20px 0 8px;flex-wrap:wrap}
+.stat strong{font-size:48px;line-height:1;color:var(--sl)}
+.stat span{color:var(--mut)}
+.bar{height:10px;background:var(--pan);border-radius:5px;overflow:hidden}.bar i{display:block;height:100%;background:var(--sl)}
+.flt{display:flex;gap:6px;margin:14px 0 6px;flex-wrap:wrap}.flt button{min-height:38px;padding:4px 12px;font-size:15px}.flt button[aria-pressed=true]{background:var(--ink);color:var(--bg)}
+ul{list-style:none;padding:0;margin:0}
+li{display:grid;grid-template-columns:2.2em minmax(0,1fr) auto;gap:8px;align-items:center;padding:8px 0;border-bottom:1px solid var(--line)}
+li .n{color:var(--mut);font-size:14px}li small{display:block;color:var(--mut);font-size:13px}
+li button{min-width:84px;min-height:40px;padding:4px 10px;font-size:15px}
+li button.on{background:var(--ok);color:#fff}
+li button.off{background:transparent;border:1px solid var(--line);color:var(--mut)}
+li .x{color:var(--red)}
+section.ex{margin-top:28px;border-top:3px solid var(--ink);padding-top:12px}
+h2{font-size:22px;margin:0 0 8px}
+.card{background:var(--pan);border-radius:12px;padding:14px;margin:12px 0;display:grid;gap:10px}
+.card p{margin:0;color:var(--mut);font-size:15px}
+details{margin-top:12px}summary{cursor:pointer;font-weight:600;min-height:44px;display:flex;align-items:center}
+#msg{position:fixed;inset-inline:12px;bottom:12px;max-width:560px;margin:auto;background:var(--ink);color:var(--bg);padding:12px 16px;border-radius:10px;display:none;z-index:9}
+.hid{display:none!important}
+@media(prefers-reduced-motion:no-preference){#fb{transition:background .2s}}
+</style>
+</head>
+<body>
+<header><div class="w">
+<span class="tab">العملي</span>
+<h1>تسجيل الحضور بالباركود</h1>
+<div class="row">
+<label>التاريخ<input type="date" id="dt"></label>
+<label>الكروب<select id="grp"></select></label>
+</div>
+</div></header>
+<main>
+<div id="load" class="card"><p>جارِ تحميل قائمة الطلاب…</p></div>
+<div id="setup" class="card hid"><h2>أول مرة: ارفع ملفاتك</h2><p>الملفات تنحفظ بموبايلك فقط، وما تنرفع لأي مكان.</p><label>ملف حضور المحاضرة من الموقع (القالب)<input type="file" id="tplIn0" accept=".xlsx"></label><label>سجل الكروبات<input type="file" id="regIn0" accept=".xlsx"></label></div>
+<div class="scan">
+<div class="big">
+<button id="live" class="p hid" type="button">تشغيل الكاميرا ومسح QR</button>
+<label class="btn alt" for="ph">تصوير صورة للباركود</label>
+</div>
+<input id="ph" type="file" accept="image/*" capture="environment" class="hid">
+<video id="vid" playsinline muted></video>
+<input id="q" type="search" inputmode="search" autocomplete="off" placeholder="اكتب رقم الملف أو جزء من الاسم ثم اضغط إدخال">
+<div id="sug"></div>
+<div id="fb" role="status" aria-live="polite"></div>
+</div>
+
+<div class="stat"><div><strong id="cnt">0</strong> <span id="cntOf">حاضر</span></div><div><span id="pct"></span></div></div>
+<div class="bar"><i id="barI" style="width:0"></i></div>
+<div class="flt" id="flt">
+<button type="button" data-f="all" aria-pressed="true">الكل</button>
+<button type="button" data-f="in" aria-pressed="false">الحاضرون</button>
+<button type="button" data-f="out" aria-pressed="false">الغائبون</button>
+</div>
+<ul id="list"></ul>
+
+<section class="ex">
+<h2>الملف النهائي</h2>
+<div class="card">
+<p>ملف الويب بنفس قالب «حضور المحاضرة»: الحاضر يُكتب له كلمة الحضور، والباقي «غائب» (و«غير مسجل» يبقى كما هو).</p>
+<button id="exWeb" class="p" type="button">تنزيل ملف الويب لهذا التاريخ</button>
+</div>
+<div class="card">
+<p>تحديث سجل الكروبات (ح / غ) تحت رقم المحاضرة للكروب المختار، مع كتابة التاريخ.</p>
+<div class="row"><label>رقم المحاضرة<select id="lec"></select></label>
+<button id="exReg" type="button">تنزيل السجل المحدّث</button></div>
+</div>
+<div class="card">
+<p>بطاقات QR لطلاب الكروب المختار (كل بطاقة فيها رقم الملف). اطبعها أو احفظها PDF ووزعها.</p>
+<button id="qrBtn" type="button">طباعة بطاقات QR للكروب</button>
+</div>
+<details>
+<summary>من السجل إلى ملف الويب</summary>
+<div class="card">
+<p>إذا عبّأت سجل الكروبات يدوياً (ح / غ)، ارفعه هنا واختر رقم المحاضرة، وينطلع لك ملف الويب جاهز.</p>
+<label>سجل الكروبات المعبّأ<input type="file" id="regIn2" accept=".xlsx"></label>
+<div class="row"><label>رقم المحاضرة<select id="lec2"></select></label>
+<button id="exFromReg" class="p" type="button">إنشاء ملف الويب من السجل</button></div>
+</div>
+</details>
+<details>
+<summary>الإعدادات والملفات</summary>
+<div class="card">
+<label>الكلمة التي تُكتب للحاضر بملف الويب<input id="word" value="حاضر"></label>
+<label>قالب حضور جديد من الموقع (xlsx)<input type="file" id="tplIn" accept=".xlsx"></label>
+<label>سجل الكروبات (xlsx)<input type="file" id="regIn" accept=".xlsx"></label>
+<p id="src"></p>
+<button id="reset" type="button">حذف الملفات المرفوعة</button>
+<button id="clr" class="r" type="button">مسح حضور هذا التاريخ</button>
+</div>
+</details>
+</section>
+</main>
+<div id="msg" role="alert"></div>
+<div id="qr"></div>
+<script src="exceljs.min.js"></script>
+<script src="zxing.min.js"></script>
+<script src="qrcode.js"></script>
+<script>
+{
+const EMB_TPL=null;
+const EMB_REG=null;
+const $=s=>document.querySelector(s);
+const esc=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+const LS={get(k,d){try{const v=localStorage.getItem(k);return v==null?d:JSON.parse(v)}catch(e){return d}},set(k,v){try{localStorage.setItem(k,JSON.stringify(v));return true}catch(e){return false}},del(k){try{localStorage.removeItem(k)}catch(e){}}};
+const today=()=>{const d=new Date();return d.getFullYear()+'-'+String(d.getMonth()+1).padStart(2,'0')+'-'+String(d.getDate()).padStart(2,'0')};
+const norm=s=>String(s??'').replace(/[أإآ]/g,'ا').replace(/ة/g,'ه').replace(/ى/g,'ي').replace(/\s+/g,' ').trim();
+const cellTxt=v=>{if(v==null)return'';if(typeof v==='object'){if(v.richText)return v.richText.map(t=>t.text).join('');if('result'in v)return String(v.result??'');if(v.text)return String(v.text)}return String(v).trim()};
+const b64ToBuf=b=>{const s=atob(b),u=new Uint8Array(s.length);for(let i=0;i<s.length;i++)u[i]=s.charCodeAt(i);return u.buffer};
+const bufToB64=buf=>{const u=new Uint8Array(buf);let s='';for(let i=0;i<u.length;i+=8192)s+=String.fromCharCode.apply(null,u.subarray(i,i+8192));return btoa(s)};
+const readWb=async b64=>{const wb=new ExcelJS.Workbook();await wb.xlsx.load(b64ToBuf(b64));return wb};
+
+let tplB64=LS.get('tplB64',null)||EMB_TPL, regB64=LS.get('regB64',null)||EMB_REG;
+let tplName=LS.get('tplName',''), regName=LS.get('regName','سجل_حضور_المرحلة_الأولى_6كروبات.xlsx');
+let roster=[], byId=new Map(), reg=null, filter='all', dl=null;
+let map=LS.get('codeMap',{});
+const key=()=>'att:'+$('#dt').value;
+let att={};
+const loadAtt=()=>{att=LS.get(key(),{})};
+const saveAtt=()=>{if(!LS.set(key(),att))toast('تعذّر الحفظ في المتصفح، لا تغلق الصفحة قبل التنزيل')};
+
+function toast(t){const m=$('#msg');m.textContent=t;m.style.display='block';clearTimeout(toast.t);toast.t=setTimeout(()=>m.style.display='none',3500)}
+
+function findHeader(ws,label){for(let r=1;r<=12;r++){const row=ws.getRow(r);for(let c=1;c<=30;c++)if(cellTxt(row.getCell(c).value)===label)return{r,c}}return null}
+
+function parseTpl(wb){
+  const ws=wb.worksheets[0];const h=findHeader(ws,'رقم الملف');if(!h)throw new Error('ما لگيت عمود «رقم الملف» بالقالب');
+  const hr=ws.getRow(h.r);let nc=0,sc=0;for(let c=1;c<=30;c++){const t=cellTxt(hr.getCell(c).value);if(t==='الاسم')nc=c;if(t==='الحالة')sc=c}
+  const out=[];for(let r=h.r+1;r<=ws.rowCount;r++){const row=ws.getRow(r);const id=cellTxt(row.getCell(h.c).value);if(!id)continue;out.push({id,name:cellTxt(row.getCell(nc).value),st:cellTxt(row.getCell(sc).value),g:''})}
+  return out}
+
+function parseReg(wb){
+  const info=[];
+  wb.worksheets.forEach(ws=>{const h=findHeader(ws,'رقم الملف');if(!h)return;const hr=ws.getRow(h.r);let nc=0;const lec={};
+    for(let c=1;c<=40;c++){const t=cellTxt(hr.getCell(c).value);if(t==='الاسم')nc=c;const m=t.match(/^م\s*(\d+)$/);if(m)lec[+m[1]]=c}
+    const rows={};const names={};for(let r=h.r+1;r<=ws.rowCount;r++){const id=cellTxt(ws.getRow(r).getCell(h.c).value);if(/\d{5,}/.test(id)){rows[id]=r;names[id]=cellTxt(ws.getRow(r).getCell(nc).value)}}
+    const dateRow=cellTxt(ws.getRow(h.r+1).getCell(1).value)==='التاريخ'?h.r+1:0;
+    info.push({sheet:ws.name,g:ws.name.replace(/^group\s*/i,'').trim(),idCol:h.c,lec,rows,names,dateRow})});
+  return info}
+
+async function init(){
+  if(!tplB64){$('#load').classList.add('hid');$('#setup').classList.remove('hid');return}
+  $('#setup').classList.add('hid');
+  try{
+    const tw=await readWb(tplB64);roster=parseTpl(tw);
+    try{reg=regB64?parseReg(await readWb(regB64)):[]}catch(e){reg=[]}
+    byId=new Map(roster.map(s=>[s.id,s]));
+    (reg||[]).forEach(G=>Object.keys(G.rows).forEach(id=>{const s=byId.get(id);if(s)s.g=G.g;else{const n={id,name:G.names[id],st:'',g:G.g,extra:1};roster.push(n);byId.set(id,n)}}));
+    const gs=[...new Set(roster.map(s=>s.g).filter(Boolean))].sort();
+    const hasNone=roster.some(s=>!s.g);
+    const prev=LS.get('grp','all');
+    $('#grp').innerHTML='<option value="all">كل الطلاب ('+roster.length+')</option>'+gs.map(g=>'<option value="'+esc(g)+'">كروب '+esc(g)+' ('+roster.filter(s=>s.g===g).length+')</option>').join('')+(hasNone?'<option value="-">بدون كروب ('+roster.filter(s=>!s.g).length+')</option>':'');
+    if([...$('#grp').options].some(o=>o.value===prev))$('#grp').value=prev;
+    $('#src').textContent='القالب: '+tplName+' — '+roster.filter(s=>!s.extra).length+' طالب. السجل: '+regName+' — '+(reg||[]).length+' كروبات.';
+    fillLec();
+    $('#load').classList.add('hid');render();
+  }catch(e){$('#load').innerHTML='<p>تعذّر تحميل الملفات: '+esc(e.message)+'</p>'}
+}
+
+function fillLec(){
+  const n=Math.max(16,...(reg||[]).flatMap(G=>Object.keys(G.lec).map(Number)));
+  const opts=Array.from({length:n},(_,i)=>'<option value="'+(i+1)+'">م'+(i+1)+'</option>').join('');
+  $('#lec').innerHTML=opts;$('#lec2').innerHTML=opts;suggestLec()}
+let regWbCache=null;
+async function suggestLec(){
+  if(!regB64)return;
+  try{const wb=await readWb(regB64);const G=groupsSel()[0];if(!G)return;const ws=wb.getWorksheet(G.sheet);
+    for(const n of Object.keys(G.lec).map(Number).sort((a,b)=>a-b)){const v=G.dateRow?cellTxt(ws.getRow(G.dateRow).getCell(G.lec[n]).value):'';if(!v||v===$('#dt').value){$('#lec').value=n;return}}}catch(e){}
+}
+const groupsSel=()=>{const g=$('#grp').value;return(reg||[]).filter(G=>g==='all'||G.g===g)};
+const inGroup=s=>{const g=$('#grp').value;return g==='all'||(g==='-'?!s.g:s.g===g)};
+
+function render(){
+  const list=roster.filter(inGroup);const pres=list.filter(s=>att[s.id]).length;
+  $('#cnt').textContent=pres;$('#cntOf').textContent='حاضر من '+list.length;
+  const p=list.length?Math.round(pres*100/list.length):0;$('#pct').textContent=p+'٪';$('#barI').style.width=p+'%';
+  const show=list.filter(s=>filter==='all'||(filter==='in'?att[s.id]:!att[s.id]));
+  $('#list').innerHTML=show.map((s,i)=>{const on=!!att[s.id];const t=on?new Date(att[s.id]).toLocaleTimeString('ar-IQ',{hour:'2-digit',minute:'2-digit'}):'';
+    return '<li><span class="n">'+(i+1)+'</span><div>'+esc(s.name)+'<small>'+esc(s.id)+(s.g?' · كروب '+esc(s.g):'')+(s.st==='غير مسجل'?' · <span class="x">غير مسجل</span>':'')+(t?' · '+t:'')+'</small></div><button type="button" data-id="'+esc(s.id)+'" class="'+(on?'on':'off')+'">'+(on?'حاضر ✓':'غائب')+'</button></li>'}).join('')||'<li><span></span><div>لا يوجد طلاب هنا</div></li>';
+}
+
+let actx=null;function beep(){try{if(!actx)return;const o=actx.createOscillator(),g=actx.createGain();o.frequency.value=1200;g.gain.value=.15;o.connect(g);g.connect(actx.destination);o.start();o.stop(actx.currentTime+.12)}catch(e){}}
+function fb(cls,html){const f=$('#fb');f.className=cls;f.innerHTML=html}
+function mark(s,src){
+  if(att[s.id]){fb('dup','<b>'+esc(s.name)+'</b>مسجَّل حاضر مسبقاً');return}
+  att[s.id]=Date.now();saveAtt();
+  try{navigator.vibrate&&navigator.vibrate(80)}catch(e){}beep();
+  let note='تم تسجيله حاضر';
+  if(s.st==='غير مسجل')note+=' — تنبيه: مكتوب «غير مسجل» بقالب الموقع';
+  if(!inGroup(s))note+=' — من كروب '+(s.g||'آخر');
+  fb('ok','<b>'+esc(s.name)+'</b>'+esc(note));render()}
+
+function resolve(code){
+  const raw=String(code).trim();if(!raw)return null;
+  if(map[raw]&&byId.get(map[raw]))return byId.get(map[raw]);
+  if(byId.get(raw))return byId.get(raw);
+  const d=raw.replace(/\D/g,'');if(d&&byId.get(d))return byId.get(d);
+  const hits=roster.filter(s=>raw.includes(s.id));return hits.length===1?hits[0]:null}
+
+let pendingCode=null;
+function handleCode(code){
+  const s=resolve(code);if(s){pendingCode=null;mark(s);return true}
+  pendingCode=String(code).trim();
+  fb('bad','<b>رمز غير معروف</b>'+esc(pendingCode)+'<br>ابحث عن الطالب بالأسفل واضغط عليه حتى يرتبط هذا الرمز به دائماً.');
+  $('#q').value='';$('#q').focus();return false}
+
+function search(t){
+  t=norm(t);if(!t)return[];const d=t.replace(/\D/g,'');
+  return roster.filter(s=>d&&d.length>=2?s.id.includes(d):norm(s.name).includes(t)).sort((a,b)=>(inGroup(b)-inGroup(a))).slice(0,6)}
+$('#q').addEventListener('input',()=>{const r=search($('#q').value);
+  $('#sug').innerHTML=r.map(s=>'<button type="button" data-id="'+esc(s.id)+'">'+esc(s.name)+' <small>'+esc(s.id)+(s.g?' · '+esc(s.g):'')+(att[s.id]?' · حاضر':'')+'</small></button>').join('')});
+$('#q').addEventListener('keydown',e=>{if(e.key!=='Enter')return;e.preventDefault();const v=$('#q').value.trim();if(!v)return;
+  const s=resolve(v);if(s){mark(s);clearQ();return}
+  const r=search(v);if(r.length===1){pick(r[0]);return}
+  if(/^\S{4,}$/.test(v)&&!r.length){handleCode(v);return}
+  toast(r.length?'اختَر الطالب من القائمة':'ما لگيت طالب بهذا الرقم أو الاسم')});
+function clearQ(){$('#q').value='';$('#sug').innerHTML='';$('#q').focus()}
+function pick(s){if(pendingCode){map[pendingCode]=s.id;LS.set('codeMap',map);toast('صار هذا الرمز مرتبط بـ '+s.name);pendingCode=null}mark(s);clearQ()}
+$('#sug').addEventListener('click',e=>{const b=e.target.closest('button[data-id]');if(b)pick(byId.get(b.dataset.id))});
+$('#list').addEventListener('click',e=>{const b=e.target.closest('button[data-id]');if(!b)return;const id=b.dataset.id;if(att[id])delete att[id];else att[id]=Date.now();saveAtt();render()});
+$('#flt').addEventListener('click',e=>{const b=e.target.closest('button[data-f]');if(!b)return;filter=b.dataset.f;[...$('#flt').children].forEach(x=>x.setAttribute('aria-pressed',x===b));render()});
+$('#grp').addEventListener('change',()=>{LS.set('grp',$('#grp').value);render();suggestLec()});
+$('#dt').addEventListener('change',()=>{LS.set('dt',$('#dt').value);loadAtt();render();suggestLec()});
+$('#word').addEventListener('change',()=>LS.set('word',$('#word').value.trim()||'حاضر'));
+
+// ---------- barcode from photo ----------
+function canvasFrom(img,max,rot){const sc=Math.min(1,max/Math.max(img.width,img.height));const w=Math.round(img.width*sc),h=Math.round(img.height*sc);
+  const c=document.createElement('canvas');c.width=rot?h:w;c.height=rot?w:h;const x=c.getContext('2d');if(rot){x.translate(h,0);x.rotate(Math.PI/2)}x.drawImage(img,0,0,w,h);return c}
+async function loadImg(f){if(window.createImageBitmap){try{return await createImageBitmap(f)}catch(e){}}
+  return await new Promise((ok,no)=>{const i=new Image();i.onload=()=>ok(i);i.onerror=no;i.src=URL.createObjectURL(f)})}
+async function decodeFile(f){
+  const img=await loadImg(f);
+  if('BarcodeDetector'in window){try{const r=await new BarcodeDetector().detect(canvasFrom(img,2000,0));if(r.length)return r[0].rawValue}catch(e){}}
+  if(!window.ZXing)throw new Error('مكتبة الباركود ما تحمّلت');
+  const hints=new Map();hints.set(ZXing.DecodeHintType.TRY_HARDER,true);
+  const rd=new ZXing.MultiFormatReader();rd.setHints(hints);
+  for(const m of [1400,900,2200])for(const rot of [0,1]){
+    try{const c=canvasFrom(img,m,rot);const bmp=new ZXing.BinaryBitmap(new ZXing.HybridBinarizer(new ZXing.HTMLCanvasElementLuminanceSource(c)));return rd.decode(bmp).getText()}catch(e){}
+    await new Promise(r=>setTimeout(r,0))}
+  return null}
+$('#ph').addEventListener('change',async()=>{const f=$('#ph').files[0];$('#ph').value='';if(!f)return;
+  fb('dup','<b>جارِ قراءة الباركود…</b>');
+  try{const t=await decodeFile(f);if(t)handleCode(t);else fb('bad','<b>ما انقرأ الباركود</b>قرّب الكاميرا وخلي الباركود واضح ومستقيم، أو اكتب رقم الملف.')}
+  catch(e){fb('bad','<b>خطأ</b>'+esc(e.message))}});
+
+// ---------- live camera (works when the page is opened directly, not inside the Claude viewer) ----------
+let live=null,lastCode='',lastAt=0;
+if(navigator.mediaDevices&&navigator.mediaDevices.getUserMedia&&window.ZXing)$('#live').classList.remove('hid');
+$('#live').addEventListener('click',async()=>{
+  if(live){live.reset();live=null;$('#vid').style.display='none';$('#live').textContent='تشغيل الكاميرا ومسح QR';return}
+  try{try{actx=actx||new(window.AudioContext||window.webkitAudioContext)();actx.resume()}catch(e){}
+    live=new ZXing.BrowserMultiFormatReader();$('#vid').style.display='block';$('#live').textContent='إيقاف الكاميرا';
+    await live.decodeFromConstraints({video:{facingMode:'environment'}},'vid',(res)=>{if(!res)return;const t=res.getText();const now=Date.now();if(t===lastCode&&now-lastAt<3000)return;lastCode=t;lastAt=now;handleCode(t)})}
+  catch(e){if(live){live.reset();live=null}$('#vid').style.display='none';toast('ما گدرت أشغّل الكاميرا: اسمح للمتصفح باستخدامها، أو استعمل زر التصوير')}});
+
+// ---------- exports ----------
+async function save(name,buf){
+  const blob=new Blob([buf],{type:'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet'});
+  if(dl){try{await dl.save({filename:name,data:blob});toast('تم تجهيز الملف: '+name);return}catch(e){if(e&&/declin|cancel|abort/i.test(String(e.code||e.message)))return;}}
+  try{const a=document.createElement('a');a.href=URL.createObjectURL(blob);a.download=name;document.body.appendChild(a);a.click();a.remove();toast('تم تنزيل: '+name)}catch(e){toast('التنزيل غير متاح بهذا العرض')}}
+async function webFile(presentSet,date){
+  const wb=await readWb(tplB64);const ws=wb.worksheets[0];const h=findHeader(ws,'رقم الملف');const hr=ws.getRow(h.r);let sc=0;
+  for(let c=1;c<=30;c++)if(cellTxt(hr.getCell(c).value)==='الحالة')sc=c;
+  const word=($('#word').value||'حاضر').trim();let n=0;
+  for(let r=h.r+1;r<=ws.rowCount;r++){const row=ws.getRow(r);const id=cellTxt(row.getCell(h.c).value);if(!id)continue;const cell=row.getCell(sc);const orig=cellTxt(cell.value);
+    const v=presentSet(id);if(v===true){cell.value=word;n++}else if(v===false)cell.value=orig==='غير مسجل'?orig:'غائب'}
+  await save('حضور المحاضرة '+date+'.xlsx',await wb.xlsx.writeBuffer());return n}
+$('#exWeb').addEventListener('click',async()=>{try{const n=await webFile(id=>!!att[id],$('#dt').value);if(!n)toast('تنبيه: ماكو ولا طالب حاضر بهذا التاريخ')}catch(e){toast('خطأ: '+e.message)}});
+$('#exReg').addEventListener('click',async()=>{try{
+  if(!regB64){toast('ارفع سجل الكروبات من الإعدادات أولاً');return}
+  const n=+$('#lec').value;const wb=await readWb(regB64);const gs=groupsSel();if(!gs.length){toast('اختَر كروب موجود بالسجل');return}
+  for(const G of gs){const ws=wb.getWorksheet(G.sheet);const c=G.lec[n];if(!c)continue;if(G.dateRow)ws.getRow(G.dateRow).getCell(c).value=$('#dt').value;
+    for(const[id,r]of Object.entries(G.rows))ws.getRow(r).getCell(c).value=att[id]?'ح':'غ'}
+  const buf=await wb.xlsx.writeBuffer();regB64=bufToB64(buf);LS.set('regB64',regB64);
+  await save(regName,buf)}catch(e){toast('خطأ: '+e.message)}});
+let reg2=null;
+$('#regIn2').addEventListener('change',async()=>{const f=$('#regIn2').files[0];if(!f)return;reg2=bufToB64(await f.arrayBuffer());toast('تم رفع السجل، اختر رقم المحاضرة')});
+$('#exFromReg').addEventListener('click',async()=>{try{
+  const b=reg2||regB64;if(!b){toast('ارفع السجل أولاً');return}const wb=await readWb(b);const info=parseReg(wb);const n=+$('#lec2').value;const st={};let date='';
+  for(const G of info){const ws=wb.getWorksheet(G.sheet);const c=G.lec[n];if(!c)continue;if(!date&&G.dateRow)date=cellTxt(ws.getRow(G.dateRow).getCell(c).value);
+    for(const[id,r]of Object.entries(G.rows)){const v=cellTxt(ws.getRow(r).getCell(c).value);if(v==='ح')st[id]=true;else if(v==='غ')st[id]=false}}
+  if(!Object.keys(st).length){toast('المحاضرة م'+n+' فارغة بالسجل');return}
+  if(/^\d{4}-\d\d-\d\dT/.test(date))date=date.slice(0,10);
+  if(!/^\d{4}-\d\d-\d\d$/.test(date))date=$('#dt').value;
+  await webFile(id=>id in st?st[id]:undefined,date)}catch(e){toast('خطأ: '+e.message)}});
+
+async function upl(inp,kb,kn,cb){const f=inp.files[0];if(!f)return;try{const b=bufToB64(await f.arrayBuffer());await readWb(b);cb(b,f.name);LS.set(kb,b);LS.set(kn,f.name);await init();toast('تم تحميل '+f.name)}catch(e){toast('الملف غير صالح: '+e.message)}}
+$('#tplIn').addEventListener('change',()=>upl($('#tplIn'),'tplB64','tplName',(b,n)=>{tplB64=b;tplName=n}));
+$('#regIn').addEventListener('change',()=>upl($('#regIn'),'regB64','regName',(b,n)=>{regB64=b;regName=n}));
+$('#tplIn0').addEventListener('change',()=>upl($('#tplIn0'),'tplB64','tplName',(b,n)=>{tplB64=b;tplName=n}));
+$('#regIn0').addEventListener('change',()=>upl($('#regIn0'),'regB64','regName',(b,n)=>{regB64=b;regName=n}));
+$('#reset').addEventListener('click',async()=>{['tplB64','tplName','regB64','regName'].forEach(LS.del);tplB64=EMB_TPL;regB64=EMB_REG;tplName='';regName='سجل_حضور_المرحلة_الأولى_6كروبات.xlsx';await init();toast('انحذفت الملفات، ارفعها من جديد')});
+let clrArm=0;$('#clr').addEventListener('click',()=>{if(Date.now()-clrArm>4000){clrArm=Date.now();toast('اضغط مرة ثانية خلال 4 ثواني للتأكيد');return}att={};saveAtt();render();toast('انمسح حضور هذا التاريخ')});
+
+$('#qrBtn').addEventListener('click',()=>{
+  const list=roster.filter(inGroup);if(!list.length){toast('ماكو طلاب بهذا الكروب');return}
+  $('#qr').innerHTML=list.map(s=>{const q=qrcode(0,'M');q.addData(s.id);q.make();return '<div>'+q.createSvgTag({cellSize:4,margin:2,scalable:true})+'<b>'+esc(s.name)+'</b>'+esc(s.id)+(s.g?' · كروب '+esc(s.g):'')+'</div>'}).join('');
+  setTimeout(()=>{try{window.print()}catch(e){toast('الطباعة غير متاحة')}},100)});
+if('serviceWorker'in navigator&&location.protocol==='https:')navigator.serviceWorker.register('sw.js').catch(()=>{});
+$('#dt').value=LS.get('dt',null)||today();$('#word').value=LS.get('word','حاضر');loadAtt();
+if(window.ExcelJS)init();else $('#load').innerHTML='<p>تعذّر تحميل مكتبة الإكسل، تأكد من الإنترنت وأعد فتح الصفحة.</p>';
+if(window.claude&&claude.use)claude.use('downloads').then(d=>{dl=d}).catch(()=>{});
+}
+</script>
+</body>
+</html>
