@@ -125,12 +125,13 @@ export function createSite({ email, password, session, api = API, fetchFn = fetc
       }));
     },
 
-    /** Lectures already on that date that this account may edit. */
-    async lecturesOn(courseId, date) {
+    /** Lectures of the course that this account may edit. */
+    async lectures(courseId) {
       return (await list(`lectures?curriculum_id=${courseId}`))
-        .filter((l) => String(l.lecture_date).slice(0, 10) === date && l.is_mine && !l.is_readonly)
+        .filter((l) => l.is_mine && !l.is_readonly)
         .map((l) => ({
           id: l.id,
+          date: String(l.lecture_date).slice(0, 10),
           type: Number(l.lecture_typeid ?? l.lecture_type_id) === LECTURE_TYPE.practical ? 'practical' : 'theory',
           present: l.attended_count ?? 0,
           absent: l.absent_count ?? 0,

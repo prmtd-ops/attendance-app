@@ -1,15 +1,16 @@
 import ExcelJS from 'exceljs';
+import { parseRegister } from './register.js';
 
 const PRESENT = new Set(['حاضر', 'ح']);
 const ABSENT = new Set(['غائب', 'غ']);
 const EXCUSED = new Set(['مجاز', 'م']);
 
 // Arabic-Indic and Persian digits → ASCII, so file numbers compare equal.
-const digits = (s) =>
+export const digits = (s) =>
   s.replace(/[٠-٩]/g, (d) => d.charCodeAt(0) - 0x660).replace(/[۰-۹]/g, (d) => d.charCodeAt(0) - 0x6f0);
-const text = (cell) => digits(String(cell.text ?? '')).replace(/[\u200e\u200f]/g, '').trim();
+export const text = (cell) => digits(String(cell.text ?? '')).replace(/[\u200e\u200f]/g, '').trim();
 
-function toStatus(word) {
+export function toStatus(word) {
   if (PRESENT.has(word)) return 'present';
   if (ABSENT.has(word)) return 'absent';
   if (EXCUSED.has(word)) return 'excused';
@@ -30,10 +31,17 @@ export function parseFilename(name) {
   return { course, date };
 }
 
-/** Reads the site's attendance template. Rows it can't use are reported, never guessed. */
-export async function parseAttendance(buffer, filename = '') {
+/** Either { register: [sheet…] } for a file with a column per date, or one lecture from the site's template. */
+export async function parseFile(buffer, filename = '', now = new Date()) {
   const wb = new ExcelJS.Workbook();
   await wb.xlsx.load(buffer);
+  const register = parseRegister(wb, now);
+  if (register.length) return { ...parseFilename(filename), register };
+  return parseTemplate(wb, filename);
+}
+
+/** Reads the site's attendance template. Rows it can't use are reported, never guessed. */
+function parseTemplate(wb, filename) {
   const ws = wb.getWorksheet('الحضور') ?? wb.worksheets[0];
   if (!ws) throw new Error('الملف ما بيه أي ورقة');
 

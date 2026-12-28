@@ -1,5 +1,6 @@
 import { randomUUID } from 'node:crypto';
-import { countStatuses, parseAttendance, validDate } from './excel.js';
+import { countStatuses, parseFile, validDate } from './excel.js';
+import { createRegisterFlow } from './register-flow.js';
 import { LoginNeeded } from './site.js';
 
 const MAX_BYTES = 5 * 1024 * 1024;
@@ -12,12 +13,14 @@ const nameList = (students) =>
 export function createBot({ telegram, site, allowedIds }) {
   const jobs = new Map(); // chatId → job waiting for an answer
   const codes = new Map(); // chatId → site user id waiting for a verification code
+  const register = createRegisterFlow({ telegram, site, jobs, types: TYPES, nameList });
 
   /** Asks for the next missing piece of the job, or for confirmation. */
   async function advance(chatId) {
     const job = jobs.get(chatId);
     if (!job) return telegram.send(chatId, 'دخلت للموقع. دزلي ملف الاكسل.');
-    if (!job.date) return telegram.send(chatId, 'شنو تاريخ المحاضرة؟ اكتبه هيچ: 2026-12-08');
+    if (job.register && !job.sheet) return register.askSheet(chatId, job);
+    if (!job.register && !job.date) return telegram.send(chatId, 'شنو تاريخ المحاضرة؟ اكتبه هيچ: 2026-12-08');
     if (!site.loggedIn()) return startLogin(chatId);
 
     if (!job.courseId) {
@@ -34,7 +37,8 @@ export function createBot({ telegram, site, allowedIds }) {
     }
 
     const course = job.courses.find((c) => c.id === job.courseId);
-    job.existing = await site.lecturesOn(job.courseId, job.date);
+    if (job.register) return register.showDates(chatId, job, course);
+    job.existing = (await site.lectures(job.courseId)).filter((l) => l.date === job.date);
     const n = countStatuses(job.students);
     const lines = [
       `المادة: ${[course.name, course.detail].filter(Boolean).join(' — ')}`,
@@ -75,11 +79,11 @@ export function createBot({ telegram, site, allowedIds }) {
     jobs.delete(chatId);
     let job;
     try {
-      job = await parseAttendance(await telegram.download(doc.file_id), doc.file_name);
+      job = await parseFile(await telegram.download(doc.file_id), doc.file_name);
     } catch (e) {
       return telegram.send(chatId, `ما گدرت أقرأ الملف: ${e.message}`);
     }
-    if (!job.students.length) return telegram.send(chatId, 'الملف ما بيه أي طالب حالته حاضر أو غائب أو مجاز.');
+    if (!job.register && !job.students.length) return telegram.send(chatId, 'الملف ما بيه أي طالب حالته حاضر أو غائب أو مجاز.');
     jobs.set(chatId, { ...job, id: randomUUID().slice(0, 8) });
     return advance(chatId);
   }
@@ -101,6 +105,7 @@ export function createBot({ telegram, site, allowedIds }) {
       job.courseId = course.id;
       return advance(chatId);
     }
+    if (job.register) return register.onButton(chatId, job, action, value, query.message, () => advance(chatId));
     if (!job.existing) return;
     const lecture = action === 'update' ? job.existing.find((l) => String(l.id) === value) : null;
     if (action === 'update' ? !lecture : !(action === 'new' && Object.hasOwn(TYPES, value))) return;
@@ -149,7 +154,7 @@ export function createBot({ telegram, site, allowedIds }) {
       return advance(chatId);
     }
     const job = jobs.get(chatId);
-    if (job && !job.date && validDate(typed)) {
+    if (job && !job.register && !job.date && validDate(typed)) {
       job.date = typed;
       return advance(chatId);
     }

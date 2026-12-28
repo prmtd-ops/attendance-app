@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import ExcelJS from 'exceljs';
-import { parseAttendance, parseFilename } from '../src/excel.js';
+import { parseFile, parseFilename } from '../src/excel.js';
 import { createBot } from '../src/bot.js';
 import { inspectAll } from '../src/inspect.js';
 import { createSite } from '../src/site.js';
@@ -49,7 +49,7 @@ test('filename gives course and date, and rejects impossible dates', () => {
 });
 
 test('reads statuses and reports unusable rows', async () => {
-  const r = await parseAttendance(await file([...ROWS, [4, '1001', 'مكرر', 'حاضر'], [5, '1005', 'طالب د', 'غير مسجل']]), NAME);
+  const r = await parseFile(await file([...ROWS, [4, '1001', 'مكرر', 'حاضر'], [5, '1005', 'طالب د', 'غير مسجل']]), NAME);
   assert.deepEqual(r.students.map((s) => [s.fileNo, s.status]), [['1001', 'present'], ['1002', 'absent'], ['1003', 'excused']]);
   assert.equal(r.problems.length, 2);
 });
