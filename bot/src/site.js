@@ -127,6 +127,24 @@ export function createSite({ email, password, session, api = API, fetchFn = fetc
         }));
     },
 
+    /** Read-only look at what the portal really returns: field names and counts, no student data. */
+    async inspect(courseId) {
+      const lectures = await list(`lectures?curriculum_id=${courseId}`);
+      const out = { lectures: lectures.length, lectureFields: Object.keys(lectures[0] ?? {}), samples: [] };
+      for (const l of lectures.slice(0, 3)) {
+        const students = await roster(l.id);
+        const states = {};
+        for (const s of students) states[stateOf(s) ?? 'other'] = (states[stateOf(s) ?? 'other'] ?? 0) + 1;
+        out.samples.push({
+          date: l.lecture_date, typeid: l.lecture_typeid ?? l.lecture_type_id, is_mine: l.is_mine, is_readonly: l.is_readonly,
+          session_status: l.session_status, attended: l.attended_count, absent: l.absent_count,
+          students: students.length, withFileNo: students.filter(fileNo).length, states,
+          studentFields: Object.keys(students[0] ?? {}),
+        });
+      }
+      return out;
+    },
+
     /**
      * Writes attendance to `lectureId`, or to a new lecture when it is null, then reads it back.
      * Students of the lecture that the file doesn't mention are left as they are.

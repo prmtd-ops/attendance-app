@@ -5,6 +5,7 @@
   "type": "module",
   "engines": { "node": ">=20.6" },
   "scripts": { "start": "node --env-file=.env index.js",
+    "check": "node --env-file=.env check.js",
     "test": "node --test" },
   "dependencies": { "exceljs": "^4.4.0" }
 }

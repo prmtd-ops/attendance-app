@@ -3,6 +3,7 @@ import assert from 'node:assert/strict';
 import ExcelJS from 'exceljs';
 import { parseAttendance, parseFilename } from '../src/excel.js';
 import { createBot } from '../src/bot.js';
+import { inspectAll } from '../src/inspect.js';
 import { createSite } from '../src/site.js';
 import { startFakeSite } from './fake-site.js';
 
@@ -31,7 +32,7 @@ async function setup(t, { rows = ROWS, token = 'tok1', password = 'pw', ...opts 
   const base = (id) => ({ from: { id }, chat: { id, type: 'private' } });
   const tapData = (data) => handle({ callback_query: { id: 'q', from: { id: 7 }, data, message: base(7) } });
   return {
-    db, sent, tapData,
+    db, sent, site, tapData,
     last: () => sent.at(-1),
     doc: (name = NAME, id = 7) => handle({ message: { ...base(id), document: { file_id: 'f', file_name: name, file_size: 9 } } }),
     say: (text) => handle({ message: { ...base(7), text } }),
@@ -131,4 +132,13 @@ test('strangers and cancel never write to the site', async (t) => {
   await b.doc();
   await b.tap('إلغاء');
   assert.ok(b.db.calls.every((c) => c.startsWith('GET')));
+});
+
+test('the check only reads, and its report has no student data', async (t) => {
+  const b = await setup(t);
+  b.db.addLecture('2026-12-08', 1);
+  const report = await inspectAll(b.site);
+  assert.equal(report.courses[0].samples[0].states.present, 4);
+  assert.ok(b.db.calls.every((c) => c.startsWith('GET')));
+  assert.doesNotMatch(JSON.stringify(report), /طالب|1001|tok1/);
 });

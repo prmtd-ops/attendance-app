@@ -1,28 +1,7 @@
-import { readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { createBot } from './src/bot.js';
+import { need, session } from './src/config.js';
 import { createSite } from './src/site.js';
 import { createTelegram } from './src/telegram.js';
-
-const need = (name) => {
-  const v = process.env[name]?.trim();
-  if (!v) {
-    console.error(`ناقص ${name} بملف .env`);
-    process.exit(1);
-  }
-  return v;
-};
-
-const SESSION = new URL('./.session', import.meta.url);
-const session = {
-  load: () => {
-    try {
-      return readFileSync(SESSION, 'utf8').trim() || null;
-    } catch {
-      return null;
-    }
-  },
-  save: (token) => (token ? writeFileSync(SESSION, token, { mode: 0o600 }) : rmSync(SESSION, { force: true })),
-};
 
 const telegram = createTelegram(need('TELEGRAM_TOKEN'));
 const site = createSite({ email: need('UOA_EMAIL'), password: need('UOA_PASSWORD'), session });
