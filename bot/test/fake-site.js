@@ -54,6 +54,7 @@ export async function startFakeSite({ twoStep = true } = {}) {
 
     const id = Number(q.get('lecture_id') ?? body?.lecture_id);
     if (path === 'curriculums') return ok([{ id: 1, course_name_ar: 'أساسيات البرمجة' }, { id: 2, course_name_ar: 'مادة ثانية' }]);
+    if (path === 'curriculum_lecture_students') return ok(students);
     if (path === 'lectures' && req.method === 'GET') return ok(db.lectures);
     if (path === 'lectures' && req.method === 'POST') {
       const l = db.addLecture(body.lecture_date, 2);
@@ -65,7 +66,7 @@ export async function startFakeSite({ twoStep = true } = {}) {
     if (path === 'lecture_pending_students')
       return ok(students.map((s) => ({ ...s, absence_id: 1, absence_state_id: db.records.get(id).get(s.student_id) })));
     if (path === 'lecture_absence_record' && req.method === 'PUT') {
-      if (!db.ignoreWrites) for (const s of body.student_ids) db.records.get(id).set(s, body.absence_stateid);
+      if (!db.ignoreWrites) for (const s of body.student_ids ?? [body.student_id]) db.records.get(id).set(s, body.absence_stateid);
       return ok({});
     }
     return fail(404, path);

@@ -1,4 +1,5 @@
 import { randomBytes } from 'node:crypto';
+import { CREDIT } from './credit.js';
 import { readBody } from './web.js';
 
 const LIFETIME = 10 * 60_000;
@@ -14,8 +15,9 @@ input{width:100%;box-sizing:border-box;font:inherit;padding:10px;border:1px soli
 input[type=checkbox]{width:auto;margin-inline-end:6px}.check{font-size:15px}
 button{width:100%;font:inherit;padding:11px;margin-top:18px;border:0;border-radius:8px;background:#14532d;color:#fff}
 button.second{background:none;color:#14532d;border:1px solid #14532d;margin-top:10px}
+footer{text-align:center;font-size:13px;color:#4a5866;margin-top:14px}
 .note{font-size:15px;color:#4a5866}.error{background:#fdecea;color:#8a1c12;border-radius:8px;padding:8px 12px}
-</style></head><body><main><h1>${esc(title)}</h1>${body}</main></body></html>`;
+</style></head><body><main><h1>${esc(title)}</h1>${body}</main><footer>${esc(CREDIT)}</footer></body></html>`;
 
 /**
  * Sign-in for hosted users: a one-time link opens a page that passes the password straight to the
@@ -42,7 +44,7 @@ export function createLoginPage({ publicUrl, onDone, now = Date.now }) {
 <p class="note">هذه صفحة بوت الحضور، مو الموقع الرسمي للجامعة. كلمة المرور تنرسل لبوابة الجامعة للدخول بس، وما تنحفظ إلا إذا أشرت على الخيار الأخير.</p>
 <form method="post"><label>البريد الجامعي<input name="email" type="email" autocomplete="username" required></label>
 <label>كلمة المرور<input name="password" type="password" autocomplete="current-password" required></label>
-<label class="check"><input name="save" type="checkbox" value="1"> احفظ كلمة المرور على سيرفر البوت (مشفرة)، حتى يطلب مني رمز البريد بس لما ينتهي الدخول. أگدر أحذفها بأي وقت بأمر /forget.</label>
+<label class="check"><input name="save" type="checkbox" value="1"> احفظ كلمة المرور على سيرفر البوت (مشفرة)، حتى يطلب مني رمز البريد بس لما ينتهي الدخول. أگدر أحذفها بأي وقت من زر «حسابي».</label>
 <button>دخول</button></form>`);
   const codePage = (t, m) => page('رمز التحقق', `${error(m)}
 <p class="note">${t.step.via === 'app' ? 'اكتب الرمز اللي يطلعلك بتطبيق الجامعة.' : 'الموقع أرسل الرمز على بريدك الجامعي.'}</p>

@@ -25,6 +25,16 @@ const store = await createStore(backend, secret).catch((e) => fail(`قاعدة �
 const telegram = await connect();
 const { handleUpdate, respond } = createHosted({ telegram, store, adminId, publicUrl });
 
+// The list behind Telegram's own menu button; the bot works without it.
+await telegram.call('setMyCommands', {
+  commands: [
+    { command: 'start', description: 'القائمة والمساعدة' },
+    { command: 'login', description: 'ربط حسابي أو تبديله' },
+    { command: 'forget', description: 'حذف كلمة المرور المحفوظة' },
+    { command: 'unlink', description: 'فك الربط وحذف بياناتي' },
+  ],
+}).catch((e) => console.error(e.message));
+
 const webhook = env.WEBHOOK === '1';
 const server = createWebServer({ respond, handleUpdate, webhookKey: webhook ? secret : null });
 // Local by default, behind an HTTPS proxy. Hosts that bring their own HTTPS need HOST=0.0.0.0.

@@ -1,4 +1,4 @@
-import { countStatuses } from './excel.js';
+import { changesText, countChanges, countStatuses } from './excel.js';
 import { differingDates } from './register.js';
 import { LoginNeeded } from './site.js';
 
@@ -64,12 +64,18 @@ export function createRegisterFlow({ telegram, site, jobs, types, nameList }) {
       return { ...c, lecture, blocked, on: !blocked && !c.uniform && !c.future };
     });
 
+    for (const d of job.dates)
+      if (d.lecture && !d.blocked) {
+        d.changes = countChanges(await site.record(d.lecture.id), d.students);
+        if (!d.changes.total) d.on = false;
+      }
+
     const lines = [`المادة: ${[course.name, course.detail].filter(Boolean).join(' — ')}`, `الورقة: ${sheet.name}`];
     for (const d of job.dates) {
       const n = countStatuses(d.students);
       lines.push('', `📅 ${title(d)}: حاضر ${n.present}، غائب ${n.absent}${n.excused ? `، مجاز ${n.excused}` : ''}`);
       if (d.blocked) lines.push(`⛔ ${d.blocked}`);
-      else if (d.lecture) lines.push(`يعدل المحاضرة الموجودة (${types[d.lecture.type]}، ${d.lecture.present} حاضر / ${d.lecture.absent} غائب)`);
+      else if (d.lecture) lines.push(`يعدل المحاضرة الموجودة (${types[d.lecture.type]}، ${d.lecture.present} حاضر / ${d.lecture.absent} غائب). ${changesText(d.changes)}`);
       else lines.push('ينشئ محاضرة جديدة');
       if (d.uniform) lines.push('⚠️ كل الطلاب نفس الحالة. حدده بس إذا متأكد.');
       if (d.future) lines.push('⚠️ التاريخ بعده ما جاي.');

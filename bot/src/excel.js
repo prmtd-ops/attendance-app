@@ -10,6 +10,8 @@ export const digits = (s) =>
   s.replace(/[٠-٩]/g, (d) => d.charCodeAt(0) - 0x660).replace(/[۰-۹]/g, (d) => d.charCodeAt(0) - 0x6f0);
 export const text = (cell) => digits(String(cell.text ?? '')).replace(/[\u200e\u200f]/g, '').trim();
 
+export const STATUS_WORD = { present: 'حاضر', absent: 'غائب', excused: 'مجاز' };
+
 export function toStatus(word) {
   if (PRESENT.has(word)) return 'present';
   if (ABSENT.has(word)) return 'absent';
@@ -27,7 +29,8 @@ export function parseFilename(name) {
   const base = digits(name.normalize('NFC')).replace(/\.xlsx$/i, '').replace(/_/g, ' ');
   const found = base.match(/\d{4}-\d{2}-\d{2}/)?.[0];
   const date = found && validDate(found) ? found : null;
-  const course = base.match(/حضور المحاضرة\s+(.+?)\s*-?\s*\d{4}-\d{2}-\d{2}/)?.[1]?.trim() || null;
+  const pattern = found ? /حضور المحاضرة\s+(.+?)\s*-?\s*\d{4}-\d{2}-\d{2}/ : /(?:حضور المحاضرة|سجل حضور)\s+(.+)$/;
+  const course = base.match(pattern)?.[1]?.trim() || null;
   return { course, date };
 }
 
@@ -77,6 +80,80 @@ function parseTemplate(wb, filename) {
   }
   return { ...parseFilename(filename), students, problems };
 }
+
+/** The template filled with a course's students, all absent like a new lecture on the site. */
+export async function buildTemplate(students) {
+  const wb = new ExcelJS.Workbook();
+  const ws = wb.addWorksheet('الحضور', { views: [{ rightToLeft: true, state: 'frozen', ySplit: 1 }] });
+  ws.columns = [
+    { header: 'ت', width: 6 },
+    { header: 'رقم الملف', width: 16, style: { numFmt: '@' } },
+    { header: 'الاسم', width: 38 },
+    { header: 'الحالة', width: 12 },
+  ];
+  ws.getRow(1).font = { bold: true };
+  students.forEach((s, i) => {
+    const row = ws.addRow([i + 1, s.fileNo, s.name, 'غائب']);
+    row.getCell(4).dataValidation = { type: 'list', allowBlank: true, formulae: ['"حاضر,غائب,مجاز"'] };
+  });
+  ws.autoFilter = 'A1:D1';
+  return Buffer.from(await wb.xlsx.writeBuffer());
+}
+
+/** Per student over all lectures: how many were recorded, and the absences among them. */
+export function summarize(lectures) {
+  const byNo = new Map();
+  for (const l of lectures)
+    for (const s of l.students) {
+      const t = byNo.get(s.fileNo) ?? { fileNo: s.fileNo, name: s.name, total: 0, present: 0, absent: 0, excused: 0 };
+      byNo.set(s.fileNo, t);
+      if (!s.status) continue;
+      t.total++;
+      t[s.status]++;
+    }
+  return [...byNo.values()]
+    .map((t) => ({ ...t, rate: t.total ? Math.round((t.absent / t.total) * 100) : 0 }))
+    .sort((a, b) => a.name.localeCompare(b.name, 'ar'));
+}
+
+/** One row per student, one column per lecture: the layout that parseRegister reads back. */
+export async function buildRegister(lectures) {
+  const wb = new ExcelJS.Workbook();
+  const ws = wb.addWorksheet('سجل الحضور', { views: [{ rightToLeft: true, state: 'frozen', xSplit: 3, ySplit: 1 }] });
+  ws.columns = [
+    { header: 'التسلسل', width: 9 },
+    { header: 'اسم الطالب', width: 38 },
+    { header: 'الرقم الجامعي', width: 16, style: { numFmt: '@' } },
+    ...lectures.map((l) => ({ header: `${l.type === 'practical' ? 'مختبر' : 'محاضرة'} ${l.date}`, width: 19 })),
+    { header: 'حضور', width: 9 }, { header: 'غياب', width: 9 }, { header: 'مجاز', width: 9 }, { header: 'نسبة الغياب %', width: 14 },
+  ];
+  ws.getRow(1).font = { bold: true };
+  const status = lectures.map((l) => new Map(l.students.map((s) => [s.fileNo, s.status])));
+  summarize(lectures).forEach((s, i) => {
+    const row = ws.addRow([
+      i + 1, s.name, s.fileNo, ...status.map((m) => STATUS_WORD[m.get(s.fileNo)] ?? null), s.present, s.absent, s.excused, s.rate,
+    ]);
+    status.forEach((m, k) => {
+      const cell = row.getCell(4 + k);
+      cell.dataValidation = { type: 'list', allowBlank: true, formulae: ['"حاضر,غائب,مجاز"'] };
+      if (m.get(s.fileNo) === 'absent') cell.font = { color: { argb: 'FFB42318' } };
+    });
+  });
+  return Buffer.from(await wb.xlsx.writeBuffer());
+}
+
+/** What writing `students` over a lecture's `record` would change: { present, absent, excused, total }. */
+export function countChanges(record, students) {
+  const now = new Map(record.map((s) => [s.fileNo, s.status]));
+  const n = countStatuses(students.filter((s) => now.has(s.fileNo) && now.get(s.fileNo) !== s.status));
+  return { ...n, total: n.present + n.absent + n.excused };
+}
+
+export const changesText = (c) =>
+  c.total
+    ? `تتغير حالة ${c.total} طالب: ${[[c.present, 'إلى حاضر'], [c.absent, 'إلى غائب'], [c.excused, 'إلى مجاز']]
+        .filter(([n]) => n).map(([n, to]) => `${n} ${to}`).join('، ')}`
+    : 'ما يتغير شي، الموقع مطابق للملف';
 
 export function countStatuses(students) {
   const n = { present: 0, absent: 0, excused: 0 };

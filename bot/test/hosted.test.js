@@ -7,6 +7,7 @@ import ExcelJS from 'exceljs';
 import { createHosted } from '../src/hosted.js';
 import { createStore, fileBackend } from '../src/store.js';
 import { createWebServer, webhookSecret } from '../src/web.js';
+import * as menu from '../src/menu.js';
 import { startFakeSite } from './fake-site.js';
 
 const KEY = 'ab'.repeat(32);
@@ -16,15 +17,17 @@ wb.addWorksheet('الحضور').addRows([['ت', 'رقم الملف', 'الاسم
 const FILE = Buffer.from(await wb.xlsx.writeBuffer());
 
 async function setup(t, opts) {
+  const b = {}; // b.file2 replaces the uploaded file
   const db = await startFakeSite(opts);
   const dir = mkdtempSync(join(tmpdir(), 'bot-'));
   const file = join(dir, 'data', 'users.json');
   const sent = [];
   const put = (id, text, buttons) => sent.push({ id, text, buttons: buttons?.flat() ?? [] });
   const telegram = {
-    call: async (m, p) => void (m === 'sendMessage' && put(p.chat_id, p.text, p.reply_markup?.inline_keyboard)),
+    call: async (m, p) => void (m === 'sendMessage' && put(p.chat_id, p.text, p.reply_markup?.inline_keyboard ?? p.reply_markup?.keyboard)),
     send: async (id, text, buttons) => put(id, text, buttons),
-    download: async () => FILE,
+    sendFile: async (id, buffer, name, caption) => sent.push({ id, text: caption, buttons: [], buffer, name }),
+    download: async () => b.file2 ?? FILE,
   };
   const hosted = createHosted({
     telegram, store: await createStore(fileBackend(file), KEY), adminId: ADMIN, publicUrl: 'https://bot.example', siteOptions: { api: db.api },
@@ -60,7 +63,7 @@ async function setup(t, opts) {
   const doc = (id) => hosted.handleUpdate({
     message: { ...who(id), document: { file_id: 'f', file_name: 'حضور المحاضرة أساسيات البرمجة - 2026-12-08.xlsx', file_size: 9 } },
   });
-  return { db, file, base, sent, last, say, tap, tapData, link, post, signIn, admit, doc, settle };
+  return Object.assign(b, { db, file, base, sent, last, say, tap, tapData, update: hosted.handleUpdate, link, post, signIn, admit, doc, settle });
 }
 
 test('a stranger can do nothing until the admin approves', async (t) => {
@@ -117,6 +120,8 @@ test('/unlink signs out of the portal and deletes the user; so does removal by t
   await b.admit(ONE);
   await b.signIn(ONE, 'one@uni');
   await b.say(ONE, '/unlink');
+  assert.deepEqual(b.db.loggedOut, []);
+  await b.tap(ONE, 'احذف');
   assert.deepEqual(b.db.loggedOut, ['21']);
   assert.ok(!(ONE in JSON.parse(readFileSync(b.file, 'utf8'))));
 
@@ -125,6 +130,7 @@ test('/unlink signs out of the portal and deletes the user; so does removal by t
   const url = b.link(TWO);
   await b.say(ADMIN, '/users');
   await b.tap(ADMIN, 'User102');
+  await b.tap(ADMIN, 'احذف');
   assert.equal((await fetch(url)).status, 410);
   assert.ok(!(TWO in JSON.parse(readFileSync(b.file, 'utf8'))));
 });
@@ -173,7 +179,7 @@ test('a failed deletion is not reported as done', async () => {
   const telegram = { call: async () => {}, send: async (_id, text) => sent.push(text) };
   const backend = { load: async () => ({ 101: { name: 'x', approved: true } }), put: async () => {}, del: async () => { throw new Error('db down'); } };
   const { handleUpdate } = createHosted({ telegram, store: await createStore(backend, KEY), adminId: ADMIN, publicUrl: 'https://x' });
-  await handleUpdate({ message: { from: { id: ONE }, chat: { id: ONE, type: 'private' }, text: '/unlink' } });
+  await handleUpdate({ callback_query: { id: 'q', data: 'account:erase', from: { id: ONE }, message: { chat: { id: ONE, type: 'private' } } } });
   assert.equal(sent.length, 1);
   assert.match(sent[0], /صار خطأ/);
 });
@@ -237,4 +243,47 @@ test('a changed password is forgotten after one try; signing in unticked also de
   assert.ok(JSON.parse(readFileSync(b.file, 'utf8'))[ONE].credentials);
   await b.signIn(ONE, 'one@uni');
   assert.equal(JSON.parse(readFileSync(b.file, 'utf8'))[ONE].credentials, undefined);
+});
+
+test('the template signs in, asks for the course, and comes back as an uploadable file', async (t) => {
+  const b = await setup(t);
+  await b.admit(ONE);
+  assert.ok(b.last(ONE).buttons.some((x) => x.text === menu.TEMPLATE));
+  assert.ok(!b.last(ONE).buttons.some((x) => x.text === menu.ADMIN));
+  await b.say(ONE, menu.TEMPLATE);
+  const url = b.link(ONE);
+  await b.post(url, { email: 'one@uni', password: 'pw' });
+  await b.post(url, { code: '4321' });
+  await b.settle();
+  await b.tap(ONE, 'أساسيات');
+  assert.equal(b.last(ONE).name, 'حضور المحاضرة أساسيات البرمجة.xlsx');
+  b.file2 = b.last(ONE).buffer;
+  const who = { from: { id: ONE }, chat: { id: ONE, type: 'private' } };
+  await b.update({ message: { ...who, document: { file_id: 'f', file_name: b.last(ONE).name, file_size: 9 } } });
+  await b.tap(ONE, 'البارحة');
+  assert.match(b.last(ONE).text, /أساسيات البرمجة[^]*غائب 4[^]*⚠️ كل الطلاب/);
+});
+
+test('my lectures lists only the counts, and writes nothing', async (t) => {
+  const b = await setup(t);
+  await b.admit(ONE);
+  await b.signIn(ONE, 'one@uni');
+  b.db.addLecture('2026-12-03', 1);
+  await b.say(ONE, menu.LECTURES);
+  await b.tap(ONE, 'أساسيات');
+  assert.match(b.last(ONE).text, /2026-12-03 عملي/);
+  assert.ok(!b.db.calls.some((c) => /^(PUT|DELETE)|POST lectures/.test(c)));
+  await b.say(ONE, menu.ACCOUNT);
+  assert.match(b.last(ONE).text, /حسابك مربوط/);
+});
+
+test('admin buttons do nothing for others', async (t) => {
+  const b = await setup(t);
+  await b.admit(ONE);
+  await b.tapData(ONE, 'panel:users');
+  assert.match(b.last(ONE).text, /ما تغير شي/);
+  await b.say(ONE, menu.ADMIN);
+  assert.doesNotMatch(b.last(ONE).text, /المستخدمين:/);
+  await b.say(ADMIN, menu.ADMIN);
+  assert.match(b.last(ADMIN).text, /المستخدمين: 1/);
 });
