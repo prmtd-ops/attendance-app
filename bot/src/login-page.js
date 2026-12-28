@@ -11,6 +11,7 @@ body{font:17px/1.7 system-ui,sans-serif;background:#f4f6f9;color:#1c2733;margin:
 main{max-width:400px;margin:auto;background:#fff;border:1px solid #d9e0e8;border-radius:12px;padding:22px}
 h1{font-size:21px;margin:0 0 8px}label{display:block;margin-top:14px}
 input{width:100%;box-sizing:border-box;font:inherit;padding:10px;border:1px solid #9aa7b5;border-radius:8px;direction:ltr}
+input[type=checkbox]{width:auto;margin-inline-end:6px}.check{font-size:15px}
 button{width:100%;font:inherit;padding:11px;margin-top:18px;border:0;border-radius:8px;background:#14532d;color:#fff}
 button.second{background:none;color:#14532d;border:1px solid #14532d;margin-top:10px}
 .note{font-size:15px;color:#4a5866}.error{background:#fdecea;color:#8a1c12;border-radius:8px;padding:8px 12px}
@@ -18,7 +19,8 @@ button.second{background:none;color:#14532d;border:1px solid #14532d;margin-top:
 
 /**
  * Sign-in for hosted users: a one-time link opens a page that passes the password straight to the
- * portal. It stays in memory until the code is confirmed or the link expires, and is never logged.
+ * portal. It is never logged, and is handed to `onDone(userId, credentials)` only when the person
+ * ticked the box to save it; otherwise it is gone once the code is confirmed or the link expires.
  */
 export function createLoginPage({ publicUrl, onDone, now = Date.now }) {
   const tickets = new Map(); // id → { userId, site, until, tries, busy, step?, credentials? }
@@ -37,9 +39,10 @@ export function createLoginPage({ publicUrl, onDone, now = Date.now }) {
 
   const error = (m) => (m ? `<p class="error" role="alert">${esc(m)}</p>` : '');
   const passwordPage = (m) => page('ربط حسابك ببوت الحضور', `${error(m)}
-<p class="note">هذه صفحة بوت الحضور، مو الموقع الرسمي للجامعة. كلمة المرور تنرسل لبوابة الجامعة للدخول بس، وما تنحفظ عندنا.</p>
+<p class="note">هذه صفحة بوت الحضور، مو الموقع الرسمي للجامعة. كلمة المرور تنرسل لبوابة الجامعة للدخول بس، وما تنحفظ إلا إذا أشرت على الخيار الأخير.</p>
 <form method="post"><label>البريد الجامعي<input name="email" type="email" autocomplete="username" required></label>
 <label>كلمة المرور<input name="password" type="password" autocomplete="current-password" required></label>
+<label class="check"><input name="save" type="checkbox" value="1"> احفظ كلمة المرور على سيرفر البوت (مشفرة)، حتى يطلب مني رمز البريد بس لما ينتهي الدخول. أگدر أحذفها بأي وقت بأمر /forget.</label>
 <button>دخول</button></form>`);
   const codePage = (t, m) => page('رمز التحقق', `${error(m)}
 <p class="note">${t.step.via === 'app' ? 'اكتب الرمز اللي يطلعلك بتطبيق الجامعة.' : 'الموقع أرسل الرمز على بريدك الجامعي.'}</p>
@@ -49,9 +52,9 @@ ${t.step.via === 'app' ? '<form method="post"><button class="second" name="email
   const expiredPage = () => page('الرابط منتهي', '<p>ارجع للبوت واكتب /login حتى يوصلك رابط جديد.</p>');
 
   async function submit(id, t, form) {
-    const finish = () => {
-      tickets.delete(id);
-      onDone(t.userId);
+    const finish = async () => {
+      const live = tickets.delete(id); // false when access was withdrawn meanwhile
+      if (live) await onDone(t.userId, t.save ? t.credentials : null);
       return [200, donePage()];
     };
     if (++t.tries > MAX_TRIES * 2) {
@@ -71,8 +74,9 @@ ${t.step.via === 'app' ? '<form method="post"><button class="second" name="email
       } catch (e) {
         return [400, passwordPage(e.message)];
       }
-      if (!t.step) return finish();
       t.credentials = credentials;
+      t.save = form.has('save');
+      if (!t.step) return finish();
       return [200, codePage(t)];
     }
     try {

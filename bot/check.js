@@ -7,7 +7,8 @@ import { createSite, LoginNeeded } from './src/site.js';
 import { telegramFetch } from './src/proxy.js';
 import { createTelegram } from './src/telegram.js';
 
-const site = createSite({ email: need('UOA_EMAIL'), password: need('UOA_PASSWORD'), session });
+const account = { email: need('UOA_EMAIL'), password: need('UOA_PASSWORD') };
+const site = createSite({ credentials: () => account, session });
 const input = createInterface({ input: process.stdin, output: process.stdout });
 const report = { time: new Date().toISOString(), node: process.version };
 

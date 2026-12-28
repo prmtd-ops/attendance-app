@@ -44,9 +44,10 @@ export function postgresBackend(connectionString) {
 }
 
 /**
- * Users of the hosted bot: Telegram id → { name, approved, session? }. Read from memory, written
- * through to `backend`; the changing calls resolve once saved. Portal sessions are encrypted
- * (AES-256-GCM, bound to their user id). Passwords never get here.
+ * Users of the hosted bot: Telegram id → { name, approved, session?, credentials? }. Read from memory, written
+ * through to `backend`; the changing calls resolve once saved. Portal sessions, and the password of
+ * a user who chose to save it, are encrypted (AES-256-GCM, bound to their user and purpose). The key
+ * comes from SECRET_KEY and is never in the backend.
  */
 export async function createStore(backend, secret) {
   if (secret.length < 32) throw new Error('SECRET_KEY قصير، لازم 32 حرف أو أكثر');
@@ -63,15 +64,15 @@ export async function createStore(backend, secret) {
     return inOrder(() => backend.put(id, user));
   };
 
-  function seal(id, value) {
+  function seal(id, field, value) {
     const iv = randomBytes(12);
-    const c = createCipheriv('aes-256-gcm', key, iv).setAAD(Buffer.from(String(id)));
+    const c = createCipheriv('aes-256-gcm', key, iv).setAAD(Buffer.from(`${id}:${field}`));
     const data = Buffer.concat([c.update(JSON.stringify(value), 'utf8'), c.final()]);
     return Buffer.concat([iv, c.getAuthTag(), data]).toString('base64');
   }
-  function open(id, sealed) {
+  function open(id, field, sealed) {
     const b = Buffer.from(sealed, 'base64');
-    const d = createDecipheriv('aes-256-gcm', key, b.subarray(0, 12)).setAAD(Buffer.from(String(id)));
+    const d = createDecipheriv('aes-256-gcm', key, b.subarray(0, 12)).setAAD(Buffer.from(`${id}:${field}`));
     d.setAuthTag(b.subarray(12, 28));
     return JSON.parse(Buffer.concat([d.update(b.subarray(28)), d.final()]).toString('utf8'));
   }
@@ -87,18 +88,19 @@ export async function createStore(backend, secret) {
       delete users[id];
       return inOrder(() => backend.del(id));
     },
-    /** → { token, userId } or null, also when the key has changed since. */
-    loadSession(id) {
+    /** `field` is 'session' or 'credentials'. → the value or null, also when the key has changed since. */
+    loadSecret(id, field) {
       try {
-        return users[id]?.session ? open(id, users[id].session) : null;
+        return users[id]?.[field] ? open(id, field, users[id][field]) : null;
       } catch {
         return null;
       }
     },
-    async saveSession(id, value) {
+    async saveSecret(id, field, value) {
       if (!users[id]) return; // removed meanwhile: nothing about them may come back
-      if (value) users[id].session = seal(id, value);
-      else delete users[id].session;
+      if (value) users[id][field] = seal(id, field, value);
+      else if (users[id][field]) delete users[id][field];
+      else return;
       await save(id);
     },
   };

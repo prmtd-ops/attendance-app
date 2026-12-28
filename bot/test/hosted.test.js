@@ -45,10 +45,10 @@ async function setup(t, opts) {
     return { status: res.status, html: await res.text() };
   };
   const settle = () => new Promise((r) => setTimeout(r, 50));
-  const signIn = async (id, email) => {
+  const signIn = async (id, email, extra = {}) => {
     await say(id, '/login');
     const url = link(id);
-    await post(url, { email, password: 'pw' });
+    await post(url, { email, password: 'pw', ...extra });
     const r = await post(url, { code: '4321' });
     await settle();
     return r;
@@ -90,9 +90,9 @@ test('sign-in on the page continues with the waiting file; password and token ar
   assert.match(b.last(ONE).text, /أنشئ المحاضرة/);
   assert.equal((await b.post(url, { code: '4321' })).status, 410);
   const saved = readFileSync(b.file, 'utf8');
-  assert.doesNotMatch(saved, /pw|tok1|one@uni/);
-  assert.equal((await createStore(fileBackend(b.file), KEY)).loadSession(ONE).token, 'tok1-u21');
-  assert.equal((await createStore(fileBackend(b.file), 'cd'.repeat(32))).loadSession(ONE), null);
+  assert.doesNotMatch(saved, /tok1-u21|one@uni/);
+  assert.equal((await createStore(fileBackend(b.file), KEY)).loadSecret(ONE, 'session').token, 'tok1-u21');
+  assert.equal((await createStore(fileBackend(b.file), 'cd'.repeat(32))).loadSecret(ONE, 'session'), null);
 });
 
 test('each lecturer writes only with their own account', async (t) => {
@@ -186,13 +186,55 @@ test('Postgres keeps the same data', { skip: !process.env.TEST_DATABASE_URL }, a
   };
   const a = await open();
   await a.store.set(7_000_000_001, { name: 'أ', approved: true });
-  await a.store.saveSession(7_000_000_001, { token: 't', userId: 3 });
+  await a.store.saveSecret(7_000_000_001, 'session', { token: 't', userId: 3 });
   await a.store.set(2, { name: 'b', approved: false });
   await a.store.remove(2);
   await a.backend.close();
   const b = await open();
-  assert.deepEqual(b.store.loadSession(7_000_000_001), { token: 't', userId: 3 });
+  assert.deepEqual(b.store.loadSecret(7_000_000_001, 'session'), { token: 't', userId: 3 });
   assert.equal(b.store.all().length, 1);
   await b.store.remove(7_000_000_001);
   await b.backend.close();
+});
+
+test('a saved password means only the emailed code is asked for, in the chat', async (t) => {
+  const b = await setup(t);
+  await b.admit(ONE);
+  await b.signIn(ONE, 'one@uni', { save: '1' });
+  assert.doesNotMatch(readFileSync(b.file, 'utf8'), /one@uni|password/);
+  b.db.expire();
+  const logins = () => b.db.calls.filter((c) => c.includes('users-login')).length;
+  const before = logins();
+  await b.settle();
+  assert.equal(logins(), before); // nothing is requested until the lecturer comes back
+  await b.doc(ONE);
+  assert.match(b.last(ONE).text, /رمز التحقق/);
+  assert.equal(b.link(ONE), undefined);
+  await b.say(ONE, '1111');
+  await b.tap(ONE, 'رمز جديد');
+  await b.say(ONE, '4321');
+  assert.match(b.last(ONE).text, /أنشئ المحاضرة/);
+
+  await b.say(ONE, '/forget');
+  assert.match(b.last(ONE).text, /انحذفت/);
+  b.db.expire('tok3');
+  await b.doc(ONE);
+  assert.ok(b.link(ONE));
+});
+
+test('a changed password is forgotten after one try; signing in unticked also deletes it', async (t) => {
+  const b = await setup(t);
+  await b.admit(ONE);
+  await b.signIn(ONE, 'one@uni', { save: '1' });
+  b.db.password = 'new';
+  b.db.expire();
+  await b.doc(ONE);
+  assert.ok(b.link(ONE));
+  assert.equal(JSON.parse(readFileSync(b.file, 'utf8'))[ONE].credentials, undefined);
+
+  b.db.password = 'pw';
+  await b.signIn(ONE, 'one@uni', { save: '1' });
+  assert.ok(JSON.parse(readFileSync(b.file, 'utf8'))[ONE].credentials);
+  await b.signIn(ONE, 'one@uni');
+  assert.equal(JSON.parse(readFileSync(b.file, 'utf8'))[ONE].credentials, undefined);
 });

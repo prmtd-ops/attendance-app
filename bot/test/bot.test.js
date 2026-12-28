@@ -28,7 +28,7 @@ async function setup(t, { rows = ROWS, token = 'tok1', password = 'pw', ...opts 
   };
   let saved = token;
   const session = { load: () => saved, save: (v) => (saved = v) };
-  const site = createSite({ email: 'a@b', password, session, api: db.api });
+  const site = createSite({ credentials: () => ({ email: 'a@b', password }), session, api: db.api });
   const handle = createBot({ telegram, site, allowedIds: new Set([7]) });
   const base = (id) => ({ from: { id }, chat: { id, type: 'private' } });
   const tapData = (data) => handle({ callback_query: { id: 'q', from: { id: 7 }, data, message: base(7) } });

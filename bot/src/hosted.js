@@ -6,6 +6,7 @@ const HELP = [
   'دزلي ملف الاكسل مال المحاضرة، وأني أثبت الحضور بحسابك بموقع الجامعة.',
   '',
   '/login ربط حسابك أو تبديله',
+  '/forget حذف كلمة المرور المحفوظة',
   '/unlink فك الربط وحذف كل بياناتك من البوت',
 ].join('\n');
 
@@ -16,7 +17,7 @@ const HELP = [
 export function createHosted({ telegram, store, adminId, publicUrl, siteOptions = {} }) {
   const people = new Map(); // Telegram id → { site, handle }
   const queues = new Map(); // Telegram id → promise; one user's long upload doesn't hold up the rest
-  const login = createLoginPage({ publicUrl, onDone: (id) => person(id).handle.resume(id) });
+  const login = createLoginPage({ publicUrl, onDone: signedIn });
 
   const isAdmin = (id) => id === adminId;
   const approved = (id) => isAdmin(id) || Boolean(store.get(id)?.approved);
@@ -24,16 +25,35 @@ export function createHosted({ telegram, store, adminId, publicUrl, siteOptions 
   function person(id) {
     if (!people.has(id)) {
       const session = {
-        load: () => store.loadSession(id)?.token ?? null,
+        load: () => store.loadSecret(id, 'session')?.token ?? null,
         save: (token, userId) =>
-          store.saveSession(id, token && { token, userId }).catch((e) => console.error(`قاعدة البيانات: ${e.message}`)),
+          store.saveSecret(id, 'session', token && { token, userId }).catch((e) => console.error(`قاعدة البيانات: ${e.message}`)),
       };
-      const site = createSite({ ...siteOptions, session });
-      const handle = createBot({ telegram, site, allowedIds: new Set([id]), askLogin: () => sendLogin(id) });
+      const site = createSite({ ...siteOptions, session, credentials: () => store.loadSecret(id, 'credentials') });
+      const handle = createBot({ telegram, site, allowedIds: new Set([id]), login: loginFor(id) });
       people.set(id, { site, handle });
     }
     return people.get(id);
   }
+
+  /** Always replaces what was saved, so signing in without the box ticked also deletes it. */
+  async function signedIn(id, credentials) {
+    await store.saveSecret(id, 'credentials', credentials);
+    void person(id).handle.resume(id);
+  }
+
+  const loginFor = (id) => ({
+    saved: () => Boolean(store.loadSecret(id, 'credentials')),
+    ask: () => sendLogin(id),
+    async failed(_chatId, e) {
+      // Trying a wrong password again and again could lock the account at the university.
+      const wrong = /كلمة المرور غير صحيحة|تغير كلمة المرور/.test(e.message);
+      if (!wrong) return telegram.send(id, `ما گدرت أسجل دخولك: ${e.message}\nجرب مرة ثانية بعد شوية.`);
+      await store.saveSecret(id, 'credentials', null);
+      await telegram.send(id, 'كلمة المرور المحفوظة ما عادت تشتغل، فحذفتها. سجل دخولك من جديد.');
+      return sendLogin(id);
+    },
+  });
 
   const sendLogin = async (id) => {
     if (isAdmin(id) && !store.get(id)) await store.set(id, { name: 'admin', approved: true });
@@ -48,7 +68,7 @@ export function createHosted({ telegram, store, adminId, publicUrl, siteOptions 
   async function erase(id) {
     login.revoke(id);
     const { site } = person(id);
-    const userId = store.loadSession(id)?.userId;
+    const userId = store.loadSecret(id, 'session')?.userId;
     people.delete(id);
     await site.logout(userId);
     await store.remove(id);
@@ -90,6 +110,11 @@ export function createHosted({ telegram, store, adminId, publicUrl, siteOptions 
     const command = update.message?.text?.trim().match(/^\/(\w+)/)?.[1];
     if (command === 'start' || command === 'help') return telegram.send(id, isAdmin(id) ? `${HELP}\n/users المستخدمين\n/status فحص الاتصال بموقع الجامعة` : HELP);
     if (command === 'login') return sendLogin(id);
+    if (command === 'forget') {
+      const had = store.get(id)?.credentials;
+      await store.saveSecret(id, 'credentials', null);
+      return telegram.send(id, had ? 'انحذفت كلمة المرور. دخولك الحالي يبقى لحد ما ينتهي.' : 'ماكو كلمة مرور محفوظة.');
+    }
     if (command === 'unlink') {
       await erase(id);
       return telegram.send(id, 'انفك الربط وانحذفت بياناتك من البوت. حتى ترجع تستخدمه دز أي رسالة.');

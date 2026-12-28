@@ -11,9 +11,10 @@ const nameList = (students) =>
 
 /**
  * Conversation logic: file → date → sign-in → course → confirmation → submit.
- * `askLogin(chatId)` replaces signing in with the configured account.
+ * `login`, for the hosted bot, is { saved(): boolean, ask(chatId), failed(chatId, error) }: without a
+ * saved password it asks for a sign-in elsewhere, and it handles a saved one that stopped working.
  */
-export function createBot({ telegram, site, allowedIds, askLogin }) {
+export function createBot({ telegram, site, allowedIds, login }) {
   const jobs = new Map(); // chatId → job waiting for an answer
   const codes = new Map(); // chatId → site user id waiting for a verification code
   const register = createRegisterFlow({ telegram, site, jobs, types: TYPES, nameList });
@@ -65,16 +66,22 @@ export function createBot({ telegram, site, allowedIds, askLogin }) {
   }
 
   async function startLogin(chatId, via) {
-    if (askLogin) return askLogin(chatId);
+    if (login && !login.saved()) return login.ask(chatId);
     codes.delete(chatId);
-    const step = await site.login(via);
+    let step;
+    try {
+      step = await site.login(via);
+    } catch (e) {
+      if (login) return login.failed(chatId, e);
+      throw e;
+    }
     if (!step) return advance(chatId);
     codes.set(chatId, step.userId);
     return step.via === 'app'
-      ? telegram.send(chatId, 'الموقع يريد رمز التحقق. اكتب الرمز اللي يطلعلك بتطبيق الجامعة.', [
+      ? telegram.send(chatId, 'انتهى دخولك بالموقع، ويريد رمز التحقق. اكتب هنا الرمز اللي يطلعلك بتطبيق الجامعة.', [
           [{ text: 'أرسل الرمز إلى بريدي', callback_data: 'email' }],
         ])
-      : telegram.send(chatId, 'الموقع أرسل رمز التحقق على بريدك الجامعي. اكتبه هنا.');
+      : telegram.send(chatId, 'انتهى دخولك بالموقع. وصلك رمز التحقق على بريدك الجامعي، اكتبه هنا.');
   }
 
   async function onDocument(chatId, doc) {
@@ -152,7 +159,9 @@ export function createBot({ telegram, site, allowedIds, askLogin }) {
       try {
         await site.confirm(codes.get(chatId), code);
       } catch (e) {
-        return telegram.send(chatId, `الرمز ما انقبل: ${e.message}\nاكتبه مرة ثانية.`);
+        return telegram.send(chatId, `الرمز ما انقبل: ${e.message}\nاكتبه مرة ثانية، أو اطلب رمز جديد.`, [
+          [{ text: 'أرسل رمز جديد إلى بريدي', callback_data: 'email' }],
+        ]);
       }
       codes.delete(chatId);
       return advance(chatId);

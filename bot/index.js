@@ -4,7 +4,8 @@ import { need, session } from './src/config.js';
 import { connect, poll } from './src/run.js';
 import { createSite } from './src/site.js';
 
-const site = createSite({ email: need('UOA_EMAIL'), password: need('UOA_PASSWORD'), session });
+const account = { email: need('UOA_EMAIL'), password: need('UOA_PASSWORD') };
+const site = createSite({ credentials: () => account, session });
 // Empty is allowed on first run: the bot then only tells you your Telegram number.
 const allowedIds = new Set((process.env.ALLOWED_IDS ?? '').split(',').map(Number).filter(Boolean));
 const telegram = await connect();

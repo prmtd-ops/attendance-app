@@ -15,8 +15,11 @@ export class LoginNeeded extends Error {
 const messageOf = (b) => b?.Error?.message || b?.data?.message || b?.message;
 const fileNo = (s) => String(s.student_filenumber ?? '').trim();
 
-/** `session` is { load(): token|null, save(token|null) }, so a restart doesn't need a new code. */
-export function createSite({ email, password, session, api = API, fetchFn = fetch }) {
+/**
+ * `credentials()` gives { email, password } for signing in without a form.
+ * `session` is { load(): token|null, save(token|null) }, so a restart doesn't need a new code.
+ */
+export function createSite({ credentials, session, api = API, fetchFn = fetch }) {
   let token = session.load();
   let screenId = null;
 
@@ -109,11 +112,11 @@ export function createSite({ email, password, session, api = API, fetchFn = fetc
     },
 
     /** → { userId, via } when the site wants a verification code, or null when already signed in. */
-    async login(via = 'app', credentials = { email, password }) {
+    async login(via = 'app', account = credentials()) {
       forget();
       const { json } = await request('POST', 'users-login', {
         auth: false,
-        body: { ...credentials, code_via: via, ...(via === 'app' && { no_code_ready: true }) },
+        body: { ...account, code_via: via, ...(via === 'app' && { no_code_ready: true }) },
       });
       const user = json.data;
       if (user?.must_change_password) throw new Error('الموقع يريدك تغير كلمة المرور أول');

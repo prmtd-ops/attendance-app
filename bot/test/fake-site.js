@@ -7,7 +7,7 @@ export async function startFakeSite({ twoStep = true } = {}) {
   const students = [1, 2, 3, 4].map((i) => ({ student_id: 500 + i, student_filenumber: String(1000 + i), student_namear: `طالب ${i}` }));
   let nextId = 10;
   let token = 'tok1';
-  db.expire = () => (token = 'tok2');
+  db.expire = (next = 'tok2') => (token = next);
   db.addLecture = (date, state) => {
     const l = { id: nextId++, lecture_date: `${date}T00:00:00`, lecture_typeid: 2, is_mine: true, is_readonly: false };
     db.lectures.push(l);
@@ -36,7 +36,7 @@ export async function startFakeSite({ twoStep = true } = {}) {
     if (path === 'app-status') return ok({});
     if (path === 'users-login') {
       const id = accounts[body.email];
-      if (body.password !== 'pw' || !id) return fail(400, 'كلمة المرور غير صحيحة');
+      if (body.password !== (db.password ?? 'pw') || !id) return fail(400, 'كلمة المرور غير صحيحة');
       return ok(twoStep ? { id, role_id: 3, code_via: body.code_via } : { id, role_id: 3, code_via: 'none', auto_code: '4321' });
     }
     if (path === 'users-confirm') {
