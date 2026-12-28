@@ -1,0 +1,27 @@
+# Free hosting of the Telegram bot on Render. Users are kept in an outside Postgres,
+# because a free service loses its disk whenever it sleeps.
+services:
+  - type: web
+    runtime: node
+    name: attendance-telegram-bot
+    rootDir: bot
+    plan: free
+    region: frankfurt
+    buildCommand: npm ci --omit=dev
+    startCommand: node server.js
+    healthCheckPath: /health
+    envVars:
+      - key: NODE_VERSION
+        value: "22"
+      - key: HOST
+        value: 0.0.0.0
+      - key: WEBHOOK
+        value: "1"
+      - key: SECRET_KEY
+        generateValue: true
+      - key: TELEGRAM_TOKEN
+        sync: false
+      - key: ADMIN_ID
+        sync: false
+      - key: DATABASE_URL
+        sync: false

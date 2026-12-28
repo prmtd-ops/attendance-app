@@ -9,8 +9,11 @@ const nameList = (students) =>
   students.slice(0, 15).map((s) => `• ${s.name || s.fileNo} (${s.fileNo})`).join('\n') +
   (students.length > 15 ? '\n…' : '');
 
-/** Conversation logic: file → date → sign-in → course → confirmation → submit. */
-export function createBot({ telegram, site, allowedIds }) {
+/**
+ * Conversation logic: file → date → sign-in → course → confirmation → submit.
+ * `askLogin(chatId)` replaces signing in with the configured account.
+ */
+export function createBot({ telegram, site, allowedIds, askLogin }) {
   const jobs = new Map(); // chatId → job waiting for an answer
   const codes = new Map(); // chatId → site user id waiting for a verification code
   const register = createRegisterFlow({ telegram, site, jobs, types: TYPES, nameList });
@@ -62,6 +65,7 @@ export function createBot({ telegram, site, allowedIds }) {
   }
 
   async function startLogin(chatId, via) {
+    if (askLogin) return askLogin(chatId);
     codes.delete(chatId);
     const step = await site.login(via);
     if (!step) return advance(chatId);
@@ -161,7 +165,7 @@ export function createBot({ telegram, site, allowedIds }) {
     return telegram.send(chatId, 'دزلي ملف الاكسل مال المحاضرة، وأني أنشئها بالموقع وأثبت الحضور.');
   }
 
-  return async function handleUpdate(update) {
+  async function handleUpdate(update) {
     const msg = update.message ?? update.callback_query?.message;
     const from = (update.message ?? update.callback_query)?.from;
     if (!msg || !from || msg.chat.type !== 'private') return;
@@ -183,5 +187,8 @@ export function createBot({ telegram, site, allowedIds }) {
       }
       await telegram.send(chatId, `صار خطأ: ${e.message}`);
     }
-  };
+  }
+  /** Carries on with the waiting file after a sign-in that happened elsewhere. */
+  handleUpdate.resume = (chatId) => advance(chatId).catch((e) => telegram.send(chatId, `صار خطأ: ${e.message}`));
+  return handleUpdate;
 }

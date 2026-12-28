@@ -60,10 +60,10 @@ export function createSite({ email, password, session, api = API, fetchFn = fetc
     return json.data;
   };
 
-  function keep(value) {
+  function keep(value, userId) {
     if (!value) throw new Error('الموقع ما رجّع رمز دخول');
     token = value;
-    session.save(value);
+    session.save(value, userId);
   }
   function forget() {
     token = null;
@@ -87,7 +87,7 @@ export function createSite({ email, password, session, api = API, fetchFn = fetc
   async function confirm(userId, code) {
     const q = new URLSearchParams({ id: userId, code, expiry: '5' });
     const { headers } = await request('POST', `users-confirm?${q}`, { body: '', auth: false });
-    keep(headers.get('x-access-token'));
+    keep(headers.get('x-access-token'), userId);
   }
 
   async function roster(lectureId) {
@@ -98,12 +98,22 @@ export function createSite({ email, password, session, api = API, fetchFn = fetc
   return {
     loggedIn: () => Boolean(token),
 
+    /** true when the portal answers from this machine, else what went wrong. */
+    async ping() {
+      try {
+        const res = await fetchFn(`${api}/app-status`, { signal: AbortSignal.timeout(20_000) });
+        return res.ok || `HTTP ${res.status}`;
+      } catch (e) {
+        return e.cause?.code ?? e.name;
+      }
+    },
+
     /** → { userId, via } when the site wants a verification code, or null when already signed in. */
-    async login(via = 'app') {
+    async login(via = 'app', credentials = { email, password }) {
       forget();
       const { json } = await request('POST', 'users-login', {
         auth: false,
-        body: { email, password, code_via: via, ...(via === 'app' && { no_code_ready: true }) },
+        body: { ...credentials, code_via: via, ...(via === 'app' && { no_code_ready: true }) },
       });
       const user = json.data;
       if (user?.must_change_password) throw new Error('الموقع يريدك تغير كلمة المرور أول');
@@ -116,6 +126,16 @@ export function createSite({ email, password, session, api = API, fetchFn = fetc
       return { userId: user.id, via: user.code_via === 'app' ? 'app' : 'email' };
     },
     confirm,
+
+    /** Ends the session on the portal too, when it answers; always forgets it here. */
+    async logout(userId) {
+      try {
+        if (token && userId) await request('DELETE', `users-logout?id=${userId}`, { screen: false });
+      } catch {
+        // The portal's own page ignores this failure as well.
+      }
+      forget();
+    },
 
     async courses() {
       return (await list('curriculums?prefer=latest')).map((c) => ({
