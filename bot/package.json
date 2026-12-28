@@ -1,0 +1,10 @@
+{
+  "name": "attendance-telegram-bot",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "engines": { "node": ">=20.6" },
+  "scripts": { "start": "node --env-file=.env index.js",
+    "test": "node --test" },
+  "dependencies": { "exceljs": "^4.4.0" }
+}
