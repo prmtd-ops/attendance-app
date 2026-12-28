@@ -1,14 +1,7 @@
 import { createBot } from './bot.js';
 import { createLoginPage } from './login-page.js';
+import * as menu from './menu.js';
 import { createSite } from './site.js';
-
-const HELP = [
-  'دزلي ملف الاكسل مال المحاضرة، وأني أثبت الحضور بحسابك بموقع الجامعة.',
-  '',
-  '/login ربط حسابك أو تبديله',
-  '/forget حذف كلمة المرور المحفوظة',
-  '/unlink فك الربط وحذف كل بياناتك من البوت',
-].join('\n');
 
 /**
  * Many lecturers, one bot. Each approved Telegram user gets a separate conversation and portal
@@ -20,6 +13,7 @@ export function createHosted({ telegram, store, adminId, publicUrl, siteOptions 
   const login = createLoginPage({ publicUrl, onDone: signedIn });
 
   const isAdmin = (id) => id === adminId;
+  const rowsFor = (id) => (isAdmin(id) ? menu.HOSTED_ADMIN : menu.HOSTED);
   const approved = (id) => isAdmin(id) || Boolean(store.get(id)?.approved);
 
   function person(id) {
@@ -30,7 +24,7 @@ export function createHosted({ telegram, store, adminId, publicUrl, siteOptions 
           store.saveSecret(id, 'session', token && { token, userId }).catch((e) => console.error(`قاعدة البيانات: ${e.message}`)),
       };
       const site = createSite({ ...siteOptions, session, credentials: () => store.loadSecret(id, 'credentials') });
-      const handle = createBot({ telegram, site, allowedIds: new Set([id]), login: loginFor(id) });
+      const handle = createBot({ telegram, site, allowedIds: new Set([id]), login: loginFor(id), rows: rowsFor(id) });
       people.set(id, { site, handle });
     }
     return people.get(id);
@@ -91,13 +85,61 @@ export function createHosted({ telegram, store, adminId, publicUrl, siteOptions 
     const id = Number(raw);
     const user = store.get(id);
     if (!user || isAdmin(id)) return telegram.send(adminId, 'هذا المستخدم مو موجود.');
+    if (action === 'ask')
+      return telegram.send(adminId, `تريد تحذف ${user.name} وكل بياناته؟`, [[
+        { text: 'إي، احذف', callback_data: `admin:no:${id}` },
+        { text: 'لا', callback_data: 'account:keep' },
+      ]]);
     if (action === 'ok') {
       await store.set(id, { approved: true });
       await telegram.send(adminId, `تمت الموافقة على ${user.name}.`);
-      return telegram.send(id, `تمت الموافقة.\n\n${HELP}`);
+      return menu.sendWithMenu(telegram, id, `تمت الموافقة. ابدي بربط حسابك من «${menu.ACCOUNT}».\n\n${menu.HELP_TEXT}`, rowsFor(id));
     }
     await erase(id);
     return telegram.send(adminId, `انحذف ${user.name} وكل بياناته.`);
+  }
+
+  function showAccount(id) {
+    const linked = Boolean(store.loadSecret(id, 'session'));
+    const saved = Boolean(store.loadSecret(id, 'credentials'));
+    const lines = [
+      linked ? 'حسابك مربوط. إذا انتهى الدخول، أطلبه منك وقت ما تحتاجه.' : 'حسابك مو مربوط بعد.',
+      saved ? 'كلمة المرور محفوظة مشفرة، فأطلب منك رمز البريد بس.' : 'كلمة المرور مو محفوظة.',
+    ];
+    return telegram.send(id, lines.join('\n'), [
+      [{ text: linked ? 'تسجيل الدخول من جديد' : 'تسجيل الدخول', callback_data: 'account:login' }],
+      ...(saved ? [[{ text: 'حذف كلمة المرور', callback_data: 'account:forget' }]] : []),
+      [{ text: 'فك الربط وحذف بياناتي', callback_data: 'account:unlink' }],
+    ]);
+  }
+
+  const confirmUnlink = (id) =>
+    telegram.send(id, `أحذف دخولك وكل بياناتك من البوت؟${isAdmin(id) ? '' : ' إذا رجعت، تحتاج موافقة المسؤول من جديد.'} الحضور المسجل بالموقع ما يتغير.`, [[
+      { text: 'إي، احذف', callback_data: 'account:erase' },
+      { text: 'لا', callback_data: 'account:keep' },
+    ]]);
+
+  const showAdmin = (id) => {
+    const others = store.all().filter((u) => !isAdmin(u.id));
+    const waiting = others.filter((u) => !u.approved).length;
+    return telegram.send(id, `المستخدمين: ${others.length - waiting}\nينتظرون موافقتك: ${waiting}`, [
+      [{ text: 'المستخدمين والطلبات', callback_data: 'panel:users' }],
+      [{ text: 'فحص الاتصال بالموقع', callback_data: 'panel:status' }],
+    ]);
+  };
+
+  /** Commands, the account and admin buttons all end up here. undefined: not one of them. */
+  function actionOf(id, update) {
+    const [kind, name] = (update.callback_query?.data ?? '').split(':');
+    if (kind === 'account') return name;
+    if (kind === 'panel') return isAdmin(id) ? name : 'keep';
+    const text = update.message?.text?.trim() ?? '';
+    if (text === menu.ACCOUNT) return 'account';
+    if (text === menu.ADMIN && isAdmin(id)) return 'admin';
+    const command = text.match(/^\/(\w+)/)?.[1];
+    if (['login', 'forget', 'unlink'].includes(command)) return command;
+    if (['users', 'status'].includes(command) && isAdmin(id)) return command;
+    return undefined;
   }
 
   async function route(update) {
@@ -107,31 +149,37 @@ export function createHosted({ telegram, store, adminId, publicUrl, siteOptions 
     if (data.startsWith('admin:')) return isAdmin(id) ? adminButton(update.callback_query) : undefined;
     if (!approved(id)) return update.message ? requestAccess(from) : undefined;
 
-    const command = update.message?.text?.trim().match(/^\/(\w+)/)?.[1];
-    if (command === 'start' || command === 'help') return telegram.send(id, isAdmin(id) ? `${HELP}\n/users المستخدمين\n/status فحص الاتصال بموقع الجامعة` : HELP);
-    if (command === 'login') return sendLogin(id);
-    if (command === 'forget') {
-      const had = store.get(id)?.credentials;
-      await store.saveSecret(id, 'credentials', null);
-      return telegram.send(id, had ? 'انحذفت كلمة المرور. دخولك الحالي يبقى لحد ما ينتهي.' : 'ماكو كلمة مرور محفوظة.');
+    const action = actionOf(id, update);
+    if (!action) return person(id).handle(update);
+    if (update.callback_query)
+      await telegram.call('answerCallbackQuery', { callback_query_id: update.callback_query.id }).catch(() => {});
+    switch (action) {
+      case 'account': return showAccount(id);
+      case 'login': return sendLogin(id);
+      case 'forget': {
+        const had = store.get(id)?.credentials;
+        await store.saveSecret(id, 'credentials', null);
+        return telegram.send(id, had ? 'انحذفت كلمة المرور. دخولك الحالي يبقى لحد ما ينتهي.' : 'ماكو كلمة مرور محفوظة.');
+      }
+      case 'unlink': return confirmUnlink(id);
+      case 'erase':
+        await erase(id);
+        return telegram.send(id, 'انفك الربط وانحذفت بياناتك من البوت. حتى ترجع تستخدمه دز أي رسالة.');
+      case 'keep': return telegram.send(id, 'تمام، ما تغير شي.');
+      case 'admin': return showAdmin(id);
+      case 'status': {
+        const portal = await person(id).site.ping();
+        return telegram.send(id, `البوت شغال.\nموقع الجامعة: ${portal === true ? 'السيرفر يوصله' : `ما يوصله (${portal})`}`);
+      }
+      case 'users': {
+        const others = store.all().filter((u) => !isAdmin(u.id)).sort((a, b) => a.approved - b.approved);
+        return telegram.send(id, others.length ? 'اضغط 🗑 حتى تحذف، أو ✔ حتى توافق:' : 'ماكو مستخدمين غيرك.',
+          others.slice(0, 40).map((u) => [
+            { text: `🗑 ${u.name}`, callback_data: `admin:ask:${u.id}` },
+            ...(u.approved ? [] : [{ text: '✔ موافق', callback_data: `admin:ok:${u.id}` }]),
+          ]));
+      }
     }
-    if (command === 'unlink') {
-      await erase(id);
-      return telegram.send(id, 'انفك الربط وانحذفت بياناتك من البوت. حتى ترجع تستخدمه دز أي رسالة.');
-    }
-    if (command === 'status' && isAdmin(id)) {
-      const portal = await person(id).site.ping();
-      return telegram.send(id, `البوت شغال.\nموقع الجامعة: ${portal === true ? 'السيرفر يوصله' : `ما يوصله (${portal})`}`);
-    }
-    if (command === 'users' && isAdmin(id)) {
-      const others = store.all().filter((u) => !isAdmin(u.id));
-      return telegram.send(id, others.length ? 'اضغط على الاسم حتى تحذفه، أو ✔ حتى توافق عليه:' : 'ماكو مستخدمين غيرك.',
-        others.slice(0, 40).map((u) => [
-          { text: `🗑 ${u.name}`, callback_data: `admin:no:${u.id}` },
-          ...(u.approved ? [] : [{ text: '✔ موافق', callback_data: `admin:ok:${u.id}` }]),
-        ]));
-    }
-    return person(id).handle(update);
   }
 
   function handleUpdate(update) {

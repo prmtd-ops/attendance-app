@@ -22,7 +22,7 @@ async function setup(t, { rows = ROWS, token = 'tok1', password = 'pw', ...opts 
   const buffer = await file(rows);
   const sent = [];
   const telegram = {
-    call: async () => {},
+    call: async (m, p) => void (m === 'sendMessage' && sent.push({ text: p.text, buttons: p.reply_markup.keyboard.flat() })),
     send: async (_c, text, buttons) => sent.push({ text, buttons: buttons?.flat() ?? [] }),
     download: async () => buffer,
   };
@@ -161,4 +161,13 @@ test('Telegram errors say why, never the token', async () => {
   assert.equal(page.unreachable, true);
   const wrong = await fails(async () => Response.json({ ok: false, description: 'Unauthorized' }, { status: 401 }));
   assert.ok(!wrong.unreachable && wrong.message.includes('Unauthorized'));
+});
+
+test('files are sent to Telegram as a multipart upload', async () => {
+  let got;
+  const fake = async (url, init) => ((got = await new Response(init.body, { headers: init.headers }).formData()), Response.json({ ok: true, result: {} }));
+  await createTelegram('T', fake).sendFile(7, Buffer.from('abc'), 'ملف.xlsx', 'نص');
+  assert.equal(got.get('chat_id'), '7');
+  assert.equal(got.get('document').name, 'ملف.xlsx');
+  assert.equal(await got.get('document').text(), 'abc');
 });

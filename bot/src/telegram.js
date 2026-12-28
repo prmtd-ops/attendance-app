@@ -11,13 +11,13 @@ export function networkReason(e) {
 
 /** Minimal Telegram Bot API client. Error text never includes the token. */
 export function createTelegram(token, fetchFn = fetch) {
-  async function call(method, params = {}, timeoutMs = 30_000) {
+  async function call(method, params = {}, timeoutMs = 30_000, type = 'application/json') {
     let res;
     try {
       res = await fetchFn(`https://api.telegram.org/bot${token}/${method}`, {
         method: 'POST',
-        headers: { 'content-type': 'application/json' },
-        body: JSON.stringify(params),
+        headers: { 'content-type': type },
+        body: params instanceof ArrayBuffer ? params : JSON.stringify(params),
         signal: AbortSignal.timeout(timeoutMs),
       });
     } catch (e) {
@@ -33,6 +33,15 @@ export function createTelegram(token, fetchFn = fetch) {
     call,
     send: (chat_id, text, buttons) =>
       call('sendMessage', { chat_id, text, ...(buttons && { reply_markup: { inline_keyboard: buttons } }) }),
+    async sendFile(chatId, buffer, name, caption) {
+      const form = new FormData();
+      form.set('chat_id', String(chatId));
+      form.set('caption', caption);
+      form.set('document', new Blob([buffer]), name);
+      // Encoded here because the proxy's fetch doesn't know Node's own FormData.
+      const encoded = new Response(form);
+      return call('sendDocument', await encoded.arrayBuffer(), 60_000, encoded.headers.get('content-type'));
+    },
     async download(file_id) {
       const { file_path } = await call('getFile', { file_id });
       const res = await fetchFn(`https://api.telegram.org/file/bot${token}/${file_path}`, {

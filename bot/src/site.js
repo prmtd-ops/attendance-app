@@ -158,7 +158,19 @@ export function createSite({ credentials, session, api = API, fetchFn = fetch })
           type: Number(l.lecture_typeid ?? l.lecture_type_id) === LECTURE_TYPE.practical ? 'practical' : 'theory',
           present: l.attended_count ?? 0,
           absent: l.absent_count ?? 0,
+          excused: l.excused_count ?? 0,
         }));
+    },
+
+    /** Students a new lecture of the course would have, by name. */
+    async students(courseId) {
+      return (await list(`curriculum_lecture_students?curriculum_id=${courseId}`))
+        .map((s) => ({
+          fileNo: String(s.student_filenumber ?? s.student_file_number ?? '').trim(),
+          name: String(s.student_namear ?? s.name_ar ?? '').trim(),
+        }))
+        .filter((s) => s.fileNo)
+        .sort((a, b) => a.name.localeCompare(b.name, 'ar'));
     },
 
     screenRoutes: async () => (await screens()).map((s) => `${s.screen_id} ${s.screen_route}`),
@@ -179,6 +191,21 @@ export function createSite({ credentials, session, api = API, fetchFn = fetch })
         });
       }
       return out;
+    },
+
+    /** One lecture's students: [{ studentId, fileNo, name, status }], status null when unrecorded. */
+    async record(lectureId) {
+      return (await roster(lectureId)).map((s) => ({
+        studentId: s.student_id, fileNo: fileNo(s), name: String(s.student_namear ?? '').trim(), status: stateOf(s),
+      }));
+    },
+
+    /** Changes one student and returns the status the portal then shows. */
+    async setStatus(lectureId, studentId, status) {
+      await request('PUT', 'lecture_absence_record', {
+        body: { lecture_id: lectureId, student_id: studentId, absence_stateid: STATE[status] },
+      });
+      return stateOf((await roster(lectureId)).find((s) => s.student_id === studentId) ?? {});
     },
 
     /**
