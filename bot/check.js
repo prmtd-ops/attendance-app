@@ -4,6 +4,7 @@ import { createInterface } from 'node:readline/promises';
 import { need, session } from './src/config.js';
 import { inspectAll } from './src/inspect.js';
 import { createSite, LoginNeeded } from './src/site.js';
+import { telegramFetch } from './src/proxy.js';
 import { createTelegram } from './src/telegram.js';
 
 const site = createSite({ email: need('UOA_EMAIL'), password: need('UOA_PASSWORD'), session });
@@ -36,8 +37,8 @@ try {
   console.log(`\nصار خطأ: ${e.message}`);
 }
 if (process.env.TELEGRAM_TOKEN?.trim()) {
-  report.telegram = await createTelegram(process.env.TELEGRAM_TOKEN.trim())
-    .call('getMe')
+  report.telegram = await Promise.resolve()
+    .then(() => createTelegram(process.env.TELEGRAM_TOKEN.trim(), telegramFetch(process.env.TELEGRAM_PROXY?.trim())).call('getMe'))
     .then(() => 'ok', (e) => e.message);
 }
 input.close();
