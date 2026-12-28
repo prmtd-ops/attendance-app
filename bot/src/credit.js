@@ -1,4 +1,4 @@
-/** Shown after the name once set, for example '@name'. */
-const HANDLE = '';
+/** Shown after the name when set. */
+const HANDLE = '@PRM_TD';
 
-export const CREDIT = `© 2026 PRMTD — برمجة وتصميم: محمد ياسر${HANDLE ? ` (${HANDLE})` : ''}`;
+export const CREDIT = `© 2026 PRMTD — برمجة وتصميم: م.م محمد ياسر${HANDLE ? ` (${HANDLE})` : ''}`;
