@@ -1,5 +1,6 @@
 import { createHmac, timingSafeEqual } from 'node:crypto';
 import http from 'node:http';
+import { IMAGES } from './brand.js';
 import { page } from './login-page.js';
 
 const WEBHOOK = '/telegram';
@@ -10,7 +11,7 @@ const SECURITY = {
   'x-content-type-options': 'nosniff',
   'x-robots-tag': 'noindex',
   'content-security-policy':
-    "default-src 'none'; style-src 'unsafe-inline'; form-action 'self'; frame-ancestors 'none'; base-uri 'none'",
+    "default-src 'none'; img-src 'self'; style-src 'unsafe-inline'; form-action 'self'; frame-ancestors 'none'; base-uri 'none'",
 };
 
 /** The request body, or null when it is over the limit. */
@@ -54,6 +55,10 @@ export function createWebServer({ respond, handleUpdate, webhookKey }) {
   }
 
   return http.createServer((req, res) => {
+    if (Object.hasOwn(IMAGES, req.url)) {
+      res.writeHead(200, { 'content-type': 'image/png', 'cache-control': 'public, max-age=86400', 'x-content-type-options': 'nosniff' });
+      return void res.end(IMAGES[req.url]);
+    }
     const answer =
       req.url === '/health' ? Promise.resolve([200, 'ok'])
       : secret && req.method === 'POST' && req.url === WEBHOOK ? webhook(req)

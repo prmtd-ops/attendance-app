@@ -4,6 +4,7 @@ import { mkdtempSync, readFileSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import ExcelJS from 'exceljs';
+import { useAvatar } from '../src/brand.js';
 import { createHosted } from '../src/hosted.js';
 import { createStore, fileBackend } from '../src/store.js';
 import { createWebServer, webhookSecret } from '../src/web.js';
@@ -195,10 +196,13 @@ test('Postgres keeps the same data', { skip: !process.env.TEST_DATABASE_URL }, a
   await a.store.saveSecret(7_000_000_001, 'session', { token: 't', userId: 3 });
   await a.store.set(2, { name: 'b', approved: false });
   await a.store.remove(2);
+  for (const mark of ['x', 'y']) await a.backend.setNote('avatar', mark);
   await a.backend.close();
   const b = await open();
   assert.deepEqual(b.store.loadSecret(7_000_000_001, 'session'), { token: 't', userId: 3 });
   assert.equal(b.store.all().length, 1);
+  assert.equal(await b.backend.getNote('avatar'), 'y');
+  assert.equal(await b.backend.getNote('other'), null);
   await b.store.remove(7_000_000_001);
   await b.backend.close();
 });
@@ -286,4 +290,38 @@ test('admin buttons do nothing for others', async (t) => {
   assert.doesNotMatch(b.last(ONE).text, /المستخدمين:/);
   await b.say(ADMIN, menu.ADMIN);
   assert.match(b.last(ADMIN).text, /المستخدمين: 1/);
+});
+
+test('the login page loads its pictures from the bot itself', async (t) => {
+  const b = await setup(t);
+  await b.admit(ONE);
+  await b.say(ONE, '/login');
+  const html = await (await fetch(b.link(ONE))).text();
+  const paths = [...html.matchAll(/(?:src|href)="([^"]+)"/g)].map((m) => m[1]);
+  assert.deepEqual(paths, ['/icon.png', '/signature.png']);
+  for (const p of paths) {
+    const res = await fetch(b.base + p);
+    assert.equal(res.headers.get('content-type'), 'image/png');
+    assert.equal(Buffer.from(await res.arrayBuffer()).toString('latin1', 1, 4), 'PNG');
+  }
+});
+
+test('the bot sets its picture once, again for a new picture, and retries after a failure', async (t) => {
+  const dir = mkdtempSync(join(tmpdir(), 'bot-'));
+  t.after(() => rmSync(dir, { recursive: true }));
+  const backend = () => fileBackend(join(dir, 'users.json')); // a new one is a restart
+  let [uploads, down] = [0, true];
+  const telegram = {
+    call: async () => ({ id: 5 }),
+    setPhoto: async () => {
+      if (down) throw new Error('down');
+      uploads++;
+    },
+  };
+  await assert.rejects(useAvatar(telegram, backend()));
+  down = false;
+  assert.equal(await useAvatar(telegram, backend()), true);
+  assert.equal(await useAvatar(telegram, backend()), false);
+  assert.equal(await useAvatar(telegram, backend(), Buffer.from('new')), true);
+  assert.equal(uploads, 2);
 });

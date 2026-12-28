@@ -3,6 +3,8 @@ import { mkdir, readFile, rename, writeFile } from 'node:fs/promises';
 import { dirname } from 'node:path';
 import pg from 'pg';
 
+// A backend's notes are small facts about the bot itself, not about a user.
+
 /** Keeps users in one JSON file, for a host with its own disk. */
 export function fileBackend(file) {
   let users = {};
@@ -22,6 +24,8 @@ export function fileBackend(file) {
     },
     put: (id, user) => ((users[id] = user), write()),
     del: (id) => (delete users[id], write()),
+    getNote: (name) => readFile(`${file}.${name}`, 'utf8').catch(() => null),
+    setNote: (name, value) => writeFile(`${file}.${name}`, value, { mode: 0o600 }),
   };
 }
 
@@ -33,12 +37,19 @@ export function postgresBackend(connectionString) {
   return {
     async load() {
       await pool.query('CREATE TABLE IF NOT EXISTS bot_users (id bigint PRIMARY KEY, data jsonb NOT NULL)');
+      await pool.query('CREATE TABLE IF NOT EXISTS bot_notes (name text PRIMARY KEY, value text NOT NULL)');
       const { rows } = await pool.query('SELECT id, data FROM bot_users');
       return Object.fromEntries(rows.map((r) => [r.id, r.data]));
     },
     put: (id, user) =>
       pool.query('INSERT INTO bot_users VALUES ($1, $2) ON CONFLICT (id) DO UPDATE SET data = $2', [id, user]),
     del: (id) => pool.query('DELETE FROM bot_users WHERE id = $1', [id]),
+    async getNote(name) {
+      const { rows } = await pool.query('SELECT value FROM bot_notes WHERE name = $1', [name]);
+      return rows[0]?.value ?? null;
+    },
+    setNote: (name, value) =>
+      pool.query('INSERT INTO bot_notes VALUES ($1, $2) ON CONFLICT (name) DO UPDATE SET value = $2', [name, value]),
     close: () => pool.end(),
   };
 }

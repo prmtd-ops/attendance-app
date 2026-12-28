@@ -29,19 +29,26 @@ export function createTelegram(token, fetchFn = fetch) {
     if (!body.ok) throw new Error(`Telegram ${method}: ${body.description}`);
     return body.result;
   }
+  /** A call with files in it. */
+  function upload(method, fields) {
+    const form = new FormData();
+    for (const [name, value] of Object.entries(fields)) form.set(name, ...[value].flat());
+    // Encoded here because the proxy's fetch doesn't know Node's own FormData.
+    const encoded = new Response(form);
+    return encoded.arrayBuffer().then((body) => call(method, body, 60_000, encoded.headers.get('content-type')));
+  }
   return {
     call,
     send: (chat_id, text, buttons) =>
       call('sendMessage', { chat_id, text, ...(buttons && { reply_markup: { inline_keyboard: buttons } }) }),
-    async sendFile(chatId, buffer, name, caption) {
-      const form = new FormData();
-      form.set('chat_id', String(chatId));
-      form.set('caption', caption);
-      form.set('document', new Blob([buffer]), name);
-      // Encoded here because the proxy's fetch doesn't know Node's own FormData.
-      const encoded = new Response(form);
-      return call('sendDocument', await encoded.arrayBuffer(), 60_000, encoded.headers.get('content-type'));
-    },
+    sendFile: (chatId, buffer, name, caption) =>
+      upload('sendDocument', { chat_id: String(chatId), caption, document: [new Blob([buffer]), name] }),
+    /** The bot's own picture. Telegram takes a JPEG here. */
+    setPhoto: (jpeg) =>
+      upload('setMyProfilePhoto', {
+        photo: JSON.stringify({ type: 'static', photo: 'attach://file' }),
+        file: [new Blob([jpeg], { type: 'image/jpeg' }), 'avatar.jpg'],
+      }),
     async download(file_id) {
       const { file_path } = await call('getFile', { file_id });
       const res = await fetchFn(`https://api.telegram.org/file/bot${token}/${file_path}`, {
