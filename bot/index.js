@@ -30,7 +30,10 @@ const site = createSite({ email: need('UOA_EMAIL'), password: need('UOA_PASSWORD
 const allowedIds = new Set((process.env.ALLOWED_IDS ?? '').split(',').map(Number).filter(Boolean));
 const handle = createBot({ telegram, site, allowedIds });
 
-const me = await telegram.call('getMe');
+const me = await telegram.call('getMe').catch((e) => {
+  console.error(`ما گدرت أتصل بتلجرام. شيّك النت و TELEGRAM_TOKEN.\n${e.message}`);
+  process.exit(1);
+});
 console.log(`البوت شغال: @${me.username}`);
 
 let offset = 0;
