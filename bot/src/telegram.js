@@ -1,3 +1,14 @@
+import { setDefaultAutoSelectFamilyAttemptTimeout } from 'node:net';
+
+// Node gives each address of a host only 250 ms to connect, too little for a slow line to Telegram.
+setDefaultAutoSelectFamilyAttemptTimeout(5000);
+
+/** Codes only: the message of a network error can hold the URL, and so the token. */
+export function networkReason(e) {
+  const inner = [e.cause, ...(e.cause?.errors ?? [])].map((x) => x?.code).filter(Boolean);
+  return [e.name, ...new Set(inner)].join(' ');
+}
+
 /** Minimal Telegram Bot API client. Error text never includes the token. */
 export function createTelegram(token, fetchFn = fetch) {
   async function call(method, params = {}, timeoutMs = 30_000) {
@@ -10,9 +21,11 @@ export function createTelegram(token, fetchFn = fetch) {
         signal: AbortSignal.timeout(timeoutMs),
       });
     } catch (e) {
-      throw new Error(`Telegram ${method}: ${e.name}`);
+      throw Object.assign(new Error(`Telegram ${method}: ${networkReason(e)}`), { unreachable: true });
     }
-    const body = await res.json();
+    const body = await res.json().catch(() => null);
+    // Telegram always answers in JSON; anything else is a block page on the way.
+    if (!body) throw Object.assign(new Error(`Telegram ${method}: HTTP ${res.status}`), { unreachable: true });
     if (!body.ok) throw new Error(`Telegram ${method}: ${body.description}`);
     return body.result;
   }

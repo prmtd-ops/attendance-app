@@ -10,7 +10,12 @@ const allowedIds = new Set((process.env.ALLOWED_IDS ?? '').split(',').map(Number
 const handle = createBot({ telegram, site, allowedIds });
 
 const me = await telegram.call('getMe').catch((e) => {
-  console.error(`ما گدرت أتصل بتلجرام. شيّك النت و TELEGRAM_TOKEN.\n${e.message}`);
+  console.error(
+    e.unreachable
+      ? 'ما گدرت أوصل لتلجرام من هاي الحاسبة. جرب VPN أو نت الموبايل. (المشكلة مو من الـ token)'
+      : 'تلجرام رفض الـ token. انسخه من جديد من @BotFather إلى ملف .env',
+  );
+  console.error(e.message);
   process.exit(1);
 });
 console.log(`البوت شغال: @${me.username}`);

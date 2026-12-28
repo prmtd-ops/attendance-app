@@ -5,6 +5,7 @@ import { parseAttendance, parseFilename } from '../src/excel.js';
 import { createBot } from '../src/bot.js';
 import { inspectAll } from '../src/inspect.js';
 import { createSite } from '../src/site.js';
+import { createTelegram } from '../src/telegram.js';
 import { startFakeSite } from './fake-site.js';
 
 const NAME = 'حضور المحاضرة أساسيات البرمجة - 2026-12-08.xlsx';
@@ -147,4 +148,17 @@ test('errors name the failing request and status, without the code in its query'
   const b = await setup(t, { token: null });
   await b.site.login();
   await assert.rejects(b.site.confirm(9, '1111'), (e) => e.step === 'POST users-confirm' && e.status === 400);
+});
+
+test('Telegram errors say why, never the token', async () => {
+  const fails = (f) => createTelegram('SECRET', f).call('getMe').then(() => null, (e) => e);
+  const blocked = await fails(async (url) => {
+    throw Object.assign(new TypeError(`fetch failed ${url}`), { cause: { errors: [{ code: 'ETIMEDOUT' }, { code: 'ENETUNREACH' }] } });
+  });
+  assert.equal(blocked.message, 'Telegram getMe: TypeError ETIMEDOUT ENETUNREACH');
+  assert.equal(blocked.unreachable, true);
+  const page = await fails(async () => new Response('<html>', { status: 403 }));
+  assert.equal(page.unreachable, true);
+  const wrong = await fails(async () => Response.json({ ok: false, description: 'Unauthorized' }, { status: 401 }));
+  assert.ok(!wrong.unreachable && wrong.message.includes('Unauthorized'));
 });
