@@ -1,5 +1,6 @@
 // Several lecturers, on a server: each signs in with their own account through a one-time page.
 import { fileURLToPath } from 'node:url';
+import { useAvatar } from './src/brand.js';
 import { need } from './src/config.js';
 import { createHosted } from './src/hosted.js';
 import { connect, poll } from './src/run.js';
@@ -34,6 +35,9 @@ await telegram.call('setMyCommands', {
     { command: 'unlink', description: 'فك الربط وحذف بياناتي' },
   ],
 }).catch((e) => console.error(e.message));
+
+// Only looks: the bot works without it, and the next start tries again.
+void useAvatar(telegram, backend).catch((e) => console.error(`صورة البوت: ${e.message}`));
 
 const webhook = env.WEBHOOK === '1';
 const server = createWebServer({ respond, handleUpdate, webhookKey: webhook ? secret : null });

@@ -8,6 +8,7 @@
 <link rel="manifest" href="manifest.json">
 <meta name="theme-color" content="#2e6f8e">
 <meta name="apple-mobile-web-app-capable" content="yes">
+<link rel="icon" href="favicon.png">
 <link rel="apple-touch-icon" href="icon-192.png">
 <style>
 :root{color-scheme:light dark;--bg:light-dark(#fff,#10191e);--ink:light-dark(#121212,#eef2f4);--mut:light-dark(#5b646a,#9fb0b9);--line:light-dark(#d8e0e4,#2a3a43);--pan:light-dark(#e3ecf0,#17252d);--sl:#2e6f8e;--red:#e3120b;--ok:light-dark(#1f6b45,#5fd39a);--warn:light-dark(#8a5a00,#f2c14e)}
@@ -31,6 +32,7 @@ main{max-width:960px;margin:auto;padding:16px}
 .big{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,200px),1fr));gap:10px}
 .big button,.big label.btn{min-height:64px;font-size:18px;display:flex;align-items:center;justify-content:center;border-radius:10px;cursor:pointer;font-weight:700}
 label.btn{background:var(--sl);color:#fff}label.btn.alt{background:var(--pan);color:var(--ink);border:1px solid var(--line)}
+.by{background:#17100b;color:#e9d9bd;text-align:center;font-size:13px;margin-top:24px;padding:16px 16px 20px}.by img{display:block;margin:0 auto 4px;max-width:100%;height:auto}
 #qr{display:none}@media print{body>*:not(#qr){display:none!important}#qr{display:grid!important}}
 #qr{grid-template-columns:repeat(3,1fr);gap:0;background:#fff;color:#000}#qr div{border:1px dashed #999;padding:8px;text-align:center;break-inside:avoid;font-size:13px}#qr svg{width:120px;height:120px;display:block;margin:auto}#qr b{display:block;font-size:14px}
 .on-scr #qr{display:grid}
@@ -135,6 +137,7 @@ details{margin-top:12px}summary{cursor:pointer;font-weight:600;min-height:44px;d
 </details>
 </section>
 </main>
+<footer class="by"><img src="signature.png" width="235" height="80" alt="PRMTD، المبرمج م.م محمد ياسر، PRM_TD">© 2026 PRMTD</footer>
 <div id="msg" role="alert"></div>
 <div id="qr"></div>
 <script src="exceljs.min.js"></script>

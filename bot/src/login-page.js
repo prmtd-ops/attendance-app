@@ -7,7 +7,7 @@ const MAX_TRIES = 5;
 const esc = (s) => String(s).replace(/[&<>"']/g, (c) => `&#${c.charCodeAt(0)};`);
 
 export const page = (title, body) => `<!doctype html><html lang="ar" dir="rtl"><head><meta charset="utf-8">
-<meta name="viewport" content="width=device-width,initial-scale=1"><title>${esc(title)}</title><style>
+<meta name="viewport" content="width=device-width,initial-scale=1"><title>${esc(title)}</title><link rel="icon" href="/icon.png"><style>
 body{font:17px/1.7 system-ui,sans-serif;background:#f4f6f9;color:#1c2733;margin:0;padding:24px 16px}
 main{max-width:400px;margin:auto;background:#fff;border:1px solid #d9e0e8;border-radius:12px;padding:22px}
 h1{font-size:21px;margin:0 0 8px}label{display:block;margin-top:14px}
@@ -15,9 +15,9 @@ input{width:100%;box-sizing:border-box;font:inherit;padding:10px;border:1px soli
 input[type=checkbox]{width:auto;margin-inline-end:6px}.check{font-size:15px}
 button{width:100%;font:inherit;padding:11px;margin-top:18px;border:0;border-radius:8px;background:#14532d;color:#fff}
 button.second{background:none;color:#14532d;border:1px solid #14532d;margin-top:10px}
-footer{text-align:center;font-size:13px;color:#4a5866;margin-top:14px}
+footer{text-align:center;font-size:13px;color:#4a5866;margin-top:18px}footer img{display:block;margin:0 auto 4px;max-width:100%;height:auto}
 .note{font-size:15px;color:#4a5866}.error{background:#fdecea;color:#8a1c12;border-radius:8px;padding:8px 12px}
-</style></head><body><main><h1>${esc(title)}</h1>${body}</main><footer>${esc(CREDIT)}</footer></body></html>`;
+</style></head><body><main><h1>${esc(title)}</h1>${body}</main><footer><img src="/signature.png" width="235" height="80" alt="">${esc(CREDIT)}</footer></body></html>`;
 
 /**
  * Sign-in for hosted users: a one-time link opens a page that passes the password straight to the

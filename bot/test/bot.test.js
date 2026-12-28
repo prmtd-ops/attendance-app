@@ -170,4 +170,7 @@ test('files are sent to Telegram as a multipart upload', async () => {
   assert.equal(got.get('chat_id'), '7');
   assert.equal(got.get('document').name, 'ملف.xlsx');
   assert.equal(await got.get('document').text(), 'abc');
+  await createTelegram('T', fake).setPhoto(Buffer.from('jpg'));
+  assert.deepEqual(JSON.parse(got.get('photo')), { type: 'static', photo: 'attach://file' });
+  assert.equal(await got.get('file').text(), 'jpg');
 });
