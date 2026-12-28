@@ -41,7 +41,10 @@ export async function startFakeSite({ twoStep = true } = {}) {
       return ok({}, { 'x-access-token': token });
     }
     if (req.headers['x-access-token'] !== token) return fail(401, 'unauthorized');
-    if (path === 'my-screens') return ok([{ screen_id: 77, screen_route: '/professor/absence' }]);
+    if (path === 'my-screens') return ok([
+      { group_id: 1, group_name_ar: 'عام', screens: [{ screen_id: 5, screen_route: '/dashboard' }] },
+      { group_id: 2, group_name_ar: 'التدريسي', screens: [{ screen_id: 77, screen_route: '/professor/absence' }] },
+    ]);
     if (req.headers['screen-id'] !== '77') return fail(403, 'screen');
 
     const id = Number(q.get('lecture_id') ?? body?.lecture_id);

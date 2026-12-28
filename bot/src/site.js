@@ -55,7 +55,8 @@ export function createSite({ email, password, session, api = API, fetchFn = fetc
 
   const list = async (path, opts) => {
     const { json } = await request('GET', path, opts);
-    if (!Array.isArray(json.data)) throw new Error('رد غير متوقع من الموقع');
+    if (!Array.isArray(json.data))
+      throw Object.assign(failed('رد غير متوقع من الموقع', 'GET', path, 200), { fields: Object.keys(json.data ?? json) });
     return json.data;
   };
 
@@ -70,11 +71,14 @@ export function createSite({ email, password, session, api = API, fetchFn = fetc
     session.save(null);
   }
 
+  // The portal groups pages by menu section: [{ group_id, screens: [{ screen_id, screen_route }] }].
+  const screens = async () =>
+    (await list('my-screens', { screen: false })).flatMap((g) => (Array.isArray(g.screens) ? g.screens : [g]));
+
   async function screenIdFor() {
     if (screenId === null) {
-      const screens = await list('my-screens', { screen: false });
-      const found = screens.find((s) => `/${String(s.screen_route ?? '').replace(/^[#/]+/, '')}` === SCREEN);
-      if (!found) throw new Error('حسابك ما عنده صفحة «الغياب» بالموقع');
+      const found = (await screens()).find((s) => String(s.screen_route ?? '').replace(/\/+$/, '') === SCREEN);
+      if (found?.screen_id == null) throw failed('ما لگيت صفحة «الغياب» بقائمة صفحات حسابك', 'GET', 'my-screens', 200);
       screenId = found.screen_id;
     }
     return screenId;
@@ -132,6 +136,8 @@ export function createSite({ email, password, session, api = API, fetchFn = fetc
           absent: l.absent_count ?? 0,
         }));
     },
+
+    screenRoutes: async () => (await screens()).map((s) => `${s.screen_id} ${s.screen_route}`),
 
     /** Read-only look at what the portal really returns: field names and counts, no student data. */
     async inspect(courseId) {

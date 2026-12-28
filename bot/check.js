@@ -30,7 +30,7 @@ try {
     await signIn();
     Object.assign(report, await inspectAll(site));
   }
-  console.log(`\nالدخول نجح، ولگيت ${report.courses.length} مادة.`);
+  console.log(report.error ? `\nالدخول نجح، بس صار خطأ: ${report.error}` : `\nالدخول نجح، ولگيت ${report.courses.length} مادة.`);
 } catch (e) {
   Object.assign(report, { error: e.message, step: e.step, status: e.status });
   console.log(`\nصار خطأ: ${e.message}`);
