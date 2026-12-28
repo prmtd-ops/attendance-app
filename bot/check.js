@@ -32,7 +32,7 @@ try {
   }
   console.log(`\nالدخول نجح، ولگيت ${report.courses.length} مادة.`);
 } catch (e) {
-  report.error = e.message;
+  Object.assign(report, { error: e.message, step: e.step, status: e.status });
   console.log(`\nصار خطأ: ${e.message}`);
 }
 if (process.env.TELEGRAM_TOKEN?.trim()) {

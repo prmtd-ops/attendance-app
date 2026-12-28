@@ -142,3 +142,9 @@ test('the check only reads, and its report has no student data', async (t) => {
   assert.ok(b.db.calls.every((c) => c.startsWith('GET')));
   assert.doesNotMatch(JSON.stringify(report), /طالب|1001|tok1/);
 });
+
+test('errors name the failing request and status, without the code in its query', async (t) => {
+  const b = await setup(t, { token: null });
+  await b.site.login();
+  await assert.rejects(b.site.confirm(9, '1111'), (e) => e.step === 'POST users-confirm' && e.status === 400);
+});

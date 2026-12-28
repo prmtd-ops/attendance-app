@@ -17,7 +17,8 @@ export async function startFakeSite({ twoStep = true } = {}) {
   const server = http.createServer(async (req, res) => {
     let raw = '';
     for await (const c of req) raw += c;
-    const body = raw ? JSON.parse(raw) : undefined;
+    const isJson = req.headers['content-type'] === 'application/json';
+    const body = raw && isJson ? JSON.parse(raw) : undefined;
     const url = new URL(req.url, 'http://x');
     const path = url.pathname.slice(1);
     const q = url.searchParams;
@@ -29,6 +30,8 @@ export async function startFakeSite({ twoStep = true } = {}) {
     const ok = (data, headers) => send(200, { success: true, data }, headers);
     const fail = (status, message) => send(status, { success: false, Error: { message } });
 
+    // Like Express, only objects and arrays are accepted as JSON bodies.
+    if (body !== undefined && typeof body !== 'object') return fail(500, 'حدث خطأ غير متوقع');
     if (path === 'users-login') {
       if (body.password !== 'pw') return fail(400, 'كلمة المرور غير صحيحة');
       return ok(twoStep ? { id: 9, role_id: 3, code_via: body.code_via } : { id: 9, role_id: 3, code_via: 'none', auto_code: '4321' });

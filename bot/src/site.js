@@ -20,10 +20,16 @@ export function createSite({ email, password, session, api = API, fetchFn = fetc
   let token = session.load();
   let screenId = null;
 
+  /** `step` names the request without its query, which can hold a verification code. */
+  const failed = (message, method, path, status = null) =>
+    Object.assign(new Error(message), { step: `${method} ${path.split('?')[0]}`, status });
+
   async function request(method, path, { body, auth = true, screen = true } = {}) {
     if (auth && !token) throw new LoginNeeded();
     const headers = { accept: 'application/json' };
-    if (body !== undefined) headers['content-type'] = 'application/json';
+    // An empty body goes out as the portal's page sends it; as JSON ('""') the server rejects it.
+    if (body === '') headers['content-type'] = 'application/x-www-form-urlencoded';
+    else if (body !== undefined) headers['content-type'] = 'application/json';
     if (auth) headers['x-access-token'] = token;
     if (auth && screen) headers['screen-id'] = String(await screenIdFor());
     let res;
@@ -31,11 +37,11 @@ export function createSite({ email, password, session, api = API, fetchFn = fetc
       res = await fetchFn(`${api}/${path}`, {
         method,
         headers,
-        body: body === undefined ? undefined : JSON.stringify(body),
+        body: body === undefined || body === '' ? body : JSON.stringify(body),
         signal: AbortSignal.timeout(70_000),
       });
     } catch (e) {
-      throw new Error(e.name === 'TimeoutError' ? 'الموقع تأخر بالرد' : 'ما گدرت أوصل للموقع');
+      throw failed(e.name === 'TimeoutError' ? 'الموقع تأخر بالرد' : 'ما گدرت أوصل للموقع', method, path);
     }
     if (auth && res.status === 401) {
       forget();
@@ -43,7 +49,7 @@ export function createSite({ email, password, session, api = API, fetchFn = fetc
     }
     const json = await res.json().catch(() => null);
     if (!res.ok || !json || json.success === false || json.Error)
-      throw new Error(messageOf(json) || `الموقع رد بخطأ ${res.status}`);
+      throw failed(messageOf(json) || `الموقع رد بخطأ ${res.status}`, method, path, res.status);
     return { json, headers: res.headers };
   }
 

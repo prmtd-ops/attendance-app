@@ -5,7 +5,7 @@ export async function inspectAll(site) {
     try {
       courses.push({ course: c.name, detail: c.detail, ...(await site.inspect(c.id)) });
     } catch (e) {
-      courses.push({ course: c.name, detail: c.detail, error: e.message });
+      courses.push({ course: c.name, detail: c.detail, error: e.message, step: e.step, status: e.status });
     }
   }
   return { courses };
